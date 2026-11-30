@@ -251,6 +251,15 @@ class CaseDetailsEndpointTest {
             verifyNoInteractions(startEventOperation);
         }
 
+        @Test
+        void shouldReturn404ForMissingCaseTypeWithoutStartingEvent() throws Exception {
+            mockMvc.perform(get(START_CASE_PATH.replace("/{caseTypeId}", ""))
+                    .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
+
+            verifyNoInteractions(startEventOperation);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {CASE_TYPE_ID, "Case.Type_1-2"})
         void shouldStartEventForValidCaseType(String caseTypeId) throws Exception {
