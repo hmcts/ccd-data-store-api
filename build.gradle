@@ -21,7 +21,7 @@ plugins {
 }
 
 def versions = [
-        pact_version    : '4.3.4',
+        pact_version    : '4.7.5',
 ]
 
 ext {

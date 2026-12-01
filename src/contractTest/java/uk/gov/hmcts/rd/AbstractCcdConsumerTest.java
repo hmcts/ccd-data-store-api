@@ -1,7 +1,7 @@
 package uk.gov.hmcts.rd;
 
 import au.com.dius.pact.consumer.junit5.PactConsumerTestExt;
-import au.com.dius.pact.core.model.annotations.PactFolder;
+import au.com.dius.pact.core.model.annotations.PactDirectory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -13,20 +13,20 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import uk.gov.hmcts.ccd.CoreCaseDataApplication;
-import uk.gov.hmcts.ccd.WireMockContractBaseTest;
+import uk.gov.hmcts.ccd.WireMockBaseContractTest;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 @Slf4j
-@PactFolder("pacts")
+@PactDirectory("pacts")
 @ExtendWith(PactConsumerTestExt.class)
 @ExtendWith(SpringExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ContextConfiguration(classes = {CoreCaseDataApplication.class})
 @ActiveProfiles("SECURITY_MOCK")
-public abstract class AbstractCcdConsumerTest extends WireMockContractBaseTest {
+public abstract class AbstractCcdConsumerTest extends WireMockBaseContractTest {
 
     @Autowired
     private ObjectMapper objectMapper;
