@@ -5,6 +5,7 @@ import io.cucumber.java.After;
 import io.cucumber.java.Before;
 import io.restassured.response.Response;
 import org.junit.AssumptionViolatedException;
+import uk.gov.hmcts.befta.BeftaMain;
 import uk.gov.hmcts.befta.BeftaTestDataLoader;
 import uk.gov.hmcts.befta.DefaultTestAutomationAdapter;
 import uk.gov.hmcts.befta.data.UserData;
@@ -74,6 +75,20 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
     public synchronized void authenticate(UserData userData, String clientId) throws ExecutionException {
         super.authenticate(userData, clientId);
         DateCaseClosedCleanupContext.setAccessToken(userData.getAccessToken());
+    }
+
+    static {
+        RoleAssignmentCleanup.install();
+    }
+
+    @Before(order = Integer.MIN_VALUE)
+    public void beginRoleAssignmentCleanup() {
+        RoleAssignmentCleanup.begin(BeftaMain.getConfig().getTestUrl());
+    }
+
+    @After(order = Integer.MAX_VALUE)
+    public void cleanUpRoleAssignments() {
+        RoleAssignmentCleanup.finish(BeftaMain.getAdapter());
     }
 
     @Before("@elasticsearch")
