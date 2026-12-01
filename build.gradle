@@ -943,14 +943,20 @@ def getCheckedOutGitCommitHash() {
     'git rev-parse --verify --short HEAD'.execute().text.trim()
 }
 
+def consumerPactsDirectory = layout.buildDirectory.dir("pacts").get().asFile
+
 task runConsumerPactTests(type: Test) {
     logger.lifecycle("Runs consumer pact tests")
     useJUnitPlatform()
-    systemProperty 'pact.rootDir', "${buildDir}/pacts"
+    systemProperty 'pact.rootDir', consumerPactsDirectory.absolutePath
     testClassesDirs = sourceSets.contractTest.output.classesDirs
     classpath = sourceSets.contractTest.runtimeClasspath
     include "uk/gov/hmcts/rd/**"
     maxParallelForks = 1
+    doFirst {
+        delete consumerPactsDirectory
+        consumerPactsDirectory.mkdirs()
+    }
 }
 
 pact {
@@ -958,7 +964,7 @@ pact {
         pactBrokerUrl = System.getenv("PACT_BROKER_FULL_URL") ?: 'http://localhost:80'
     }
     publish {
-        pactDirectory = "${buildDir}/pacts"
+        pactDirectory = consumerPactsDirectory.absolutePath
         tags = [System.getenv("PACT_BRANCH_NAME") ?: 'Dev']
         version = System.getenv("GIT_COMMIT") ?: "local-${System.currentTimeMillis()}"
     }
@@ -971,6 +977,7 @@ task runAndPublishConsumerPactTests {
 }
 
 pactPublish.mustRunAfter runConsumerPactTests
+pactPublish.onlyIf { consumerPactsDirectory.exists() && consumerPactsDirectory.listFiles()?.length > 0 }
 check.dependsOn runConsumerPactTests
 
 task runProviderPactVerification(type:Test) {
