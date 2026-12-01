@@ -18,6 +18,15 @@
   },
   "expectedResponse": {
     "_extends_": "Common_200_Response",
-    "body": { "arrayInMap": "[[ANYTHING_PRESENT]]" }
+    "body": {
+      "arrayInMap": [
+        {
+          "url": "[[ANY_STRING_NOT_NULLABLE]]",
+          "name": "CCD Print",
+          "type": "CCD Print Type",
+          "description": "Printing for CCD"
+        }
+      ]
+    }
   }
 }
