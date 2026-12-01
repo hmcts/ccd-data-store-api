@@ -75,6 +75,9 @@ class TestConfiguration extends ContextCleanupListener {
             + "    \"type\": \"TextArea\"\n"
             + "  },\n"
             + "  {\n"
+            + "    \"type\": \"RichTextArea\"\n"
+            + "  },\n"
+            + "  {\n"
             + "    \"type\": \"Complex\"\n"
             + "  },\n"
             + "  {\n"
@@ -134,4 +137,5 @@ class TestConfiguration extends ContextCleanupListener {
     UIDService uidService() {
         return Mockito.mock(UIDService.class);
     }
+
 }

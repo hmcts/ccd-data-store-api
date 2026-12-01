@@ -8,8 +8,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.type.TypeFactory;
 import org.hamcrest.MatcherAssert;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 import uk.gov.hmcts.ccd.TestFixtures;
@@ -17,8 +17,10 @@ import uk.gov.hmcts.ccd.WireMockBaseTest;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
 import uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil;
+import uk.gov.hmcts.ccd.endpoint.exceptions.BadRequestException;
+import uk.gov.hmcts.ccd.test.CaseFieldDefinitionBuilder;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,9 +30,10 @@ import java.util.Map;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,6 +45,8 @@ import static uk.gov.hmcts.ccd.TestFixtures.caseDataFromJsonString;
 public class CaseDataValidatorTest extends WireMockBaseTest {
     private static final String CASE_FIELD_JSON = "tests/CaseDataValidator_CaseField.json";
     private static final String CASE_FIELD_DYNAMIC_JSON = "tests/CaseDataValidator_DynamicLists.json";
+    private static final String RICH_TEXT_AREA_FIELD = "RichTextAreaField";
+    private static final String RICH_TEXT_AREA = "RichTextArea";
 
     @Inject
     private CaseDataValidator caseDataValidator;
@@ -52,7 +57,7 @@ public class CaseDataValidatorTest extends WireMockBaseTest {
     @Mock
     private TextCaseReferenceCaseLinkValidator textCaseReferenceCaseLinkValidator;
 
-    @BeforeClass
+    @BeforeAll
     public static void setUpClass() throws IOException {
         caseFields = TestFixtures.getCaseFieldsFromJson(CASE_FIELD_JSON);
         dynamicCaseFields = TestFixtures.getCaseFieldsFromJson(CASE_FIELD_DYNAMIC_JSON);
@@ -411,6 +416,47 @@ public class CaseDataValidatorTest extends WireMockBaseTest {
         final ValidationContext validationContext = getValidationContextDynamicFields(values);
         final List<ValidationResult> result = caseDataValidator.validate(validationContext);
         assertEquals(result.toString(), 0, result.size());
+    }
+
+    @Test
+    public void validRichTextAreaValue() throws Exception {
+        final String data = """
+            {
+              "RichTextAreaField": "<p>Order</p>"
+            }""";
+        final Map<String, JsonNode> values = caseDataFromJsonString(data);
+        final CaseTypeDefinition caseTypeDefinition = new CaseTypeDefinition();
+        caseTypeDefinition.setCaseFieldDefinitions(List.of(
+            new CaseFieldDefinitionBuilder(RICH_TEXT_AREA_FIELD)
+                .withType(RICH_TEXT_AREA)
+                .withMin(10)
+                .build()
+        ));
+
+        final ValidationContext validationContext = new ValidationContext(caseTypeDefinition, values);
+        final List<ValidationResult> result = caseDataValidator.validate(validationContext);
+
+        assertTrue(result.isEmpty(), result.toString());
+    }
+
+    @Test
+    public void invalidRichTextAreaValue() throws Exception {
+        final String data = """
+            {
+              "RichTextAreaField": "<z>Order</z>"
+            }""";
+        final Map<String, JsonNode> values = caseDataFromJsonString(data);
+        final CaseTypeDefinition caseTypeDefinition = new CaseTypeDefinition();
+        caseTypeDefinition.setCaseFieldDefinitions(List.of(
+            new CaseFieldDefinitionBuilder(RICH_TEXT_AREA_FIELD)
+                .withType(RICH_TEXT_AREA)
+                .withMin(10)
+                .build()
+        ));
+
+        final ValidationContext validationContext = new ValidationContext(caseTypeDefinition, values);
+
+        assertThrows(BadRequestException.class, () -> caseDataValidator.validate(validationContext));
     }
 
     @Test

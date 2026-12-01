@@ -5,8 +5,8 @@ import com.microsoft.applicationinsights.telemetry.Duration;
 import com.microsoft.applicationinsights.telemetry.ExceptionTelemetry;
 import com.microsoft.applicationinsights.telemetry.RequestTelemetry;
 import com.microsoft.applicationinsights.telemetry.SeverityLevel;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -18,8 +18,8 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
@@ -39,9 +39,9 @@ public class AppInsightsTest {
     @Mock
     private TelemetryClient telemetryClient;
 
-    @Before
+    @BeforeEach
     public void setUp() {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
     }
 
     @Test
@@ -178,6 +178,21 @@ public class AppInsightsTest {
         verify(telemetryClient, times(1)).trackException(exceptionTelemetryCaptor.capture());
         ExceptionTelemetry exceptionTelemetry = exceptionTelemetryCaptor.getValue();
         assertThat(exceptionTelemetry.getException(), is(equalTo(testException)));
+    }
+
+    @Test
+    public void trackTrace_shouldCallTrackTrace() {
+
+        // ARRANGE
+        String message = "Test trace";
+        Map<String, String> customProperties = new HashMap<>();
+        customProperties.put("test1", "Test property 1");
+
+        // ACT
+        classUnderTest.trackTrace(message, customProperties, SeverityLevel.Warning);
+
+        // ASSERT
+        verify(telemetryClient, times(1)).trackTrace(message, SeverityLevel.Warning, customProperties);
     }
 
     @Test

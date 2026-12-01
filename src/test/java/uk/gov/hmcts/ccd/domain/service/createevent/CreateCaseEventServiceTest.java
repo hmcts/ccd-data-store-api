@@ -2,6 +2,7 @@ package uk.gov.hmcts.ccd.domain.service.createevent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.IntNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
@@ -11,34 +12,44 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.MockitoAnnotations;
+import org.mockito.Spy;
 import uk.gov.hmcts.ccd.ApplicationParams;
 import uk.gov.hmcts.ccd.TestFixtures;
 import uk.gov.hmcts.ccd.data.casedetails.CaseAuditEventRepository;
 import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
-
 import uk.gov.hmcts.ccd.data.casedetails.DefaultCaseDetailsRepository;
 import uk.gov.hmcts.ccd.data.definition.CaseDefinitionRepository;
+import uk.gov.hmcts.ccd.data.persistence.CasePointerRepository;
 import uk.gov.hmcts.ccd.data.user.UserRepository;
+import uk.gov.hmcts.ccd.decentralised.service.DecentralisedCreateCaseEventService;
+import uk.gov.hmcts.ccd.decentralised.service.SynchronisedCaseProcessor;
 import uk.gov.hmcts.ccd.domain.model.aggregated.IdamUser;
 import uk.gov.hmcts.ccd.domain.model.callbacks.SignificantItem;
 import uk.gov.hmcts.ccd.domain.model.callbacks.SignificantItemType;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseEventDefinition;
+import uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseStateDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
+import uk.gov.hmcts.ccd.domain.model.definition.FieldTypeDefinition;
 import uk.gov.hmcts.ccd.domain.model.std.CaseDataContent;
 import uk.gov.hmcts.ccd.domain.model.std.Event;
 import uk.gov.hmcts.ccd.domain.service.callbacks.EventTokenService;
 import uk.gov.hmcts.ccd.domain.service.casedeletion.TimeToLiveService;
 import uk.gov.hmcts.ccd.domain.service.caselinking.CaseLinkService;
+import uk.gov.hmcts.ccd.domain.service.caseclosed.DateCaseClosedService;
+import uk.gov.hmcts.ccd.domain.service.common.CaseAccessGroupUtils;
+import uk.gov.hmcts.ccd.domain.service.common.CaseAccessService;
 import uk.gov.hmcts.ccd.domain.service.common.CaseDataService;
 import uk.gov.hmcts.ccd.domain.service.common.CasePostStateService;
 import uk.gov.hmcts.ccd.domain.service.common.CaseService;
 import uk.gov.hmcts.ccd.domain.service.common.CaseTypeService;
+import uk.gov.hmcts.ccd.domain.service.common.ConditionalFieldRestorer;
 import uk.gov.hmcts.ccd.domain.service.common.EventTriggerService;
+import uk.gov.hmcts.ccd.domain.service.common.PersistenceStrategyResolver;
 import uk.gov.hmcts.ccd.domain.service.common.SecurityClassificationServiceImpl;
 import uk.gov.hmcts.ccd.domain.service.common.UIDService;
 import uk.gov.hmcts.ccd.domain.service.getcasedocument.CaseDocumentService;
@@ -54,8 +65,8 @@ import uk.gov.hmcts.ccd.domain.service.validate.ValidateCaseFieldsOperation;
 import uk.gov.hmcts.ccd.domain.types.sanitiser.CaseSanitiser;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
+import uk.gov.hmcts.ccd.v2.external.domain.DocumentHashToken;
 
-import javax.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -63,23 +74,32 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.emptySet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -99,11 +119,11 @@ class CreateCaseEventServiceTest extends TestFixtures {
     private static final String EVENT_ID = "UpdateCase";
     private static final String PRE_STATE_ID = "Created";
     private static final LocalDateTime LAST_MODIFIED = LocalDateTime.of(2015, 12, 21, 15, 30);
-    private static final int CASE_VERSION = 0;
     private static final String ATTRIBUTE_PATH = "DocumentField";
     private static final String CATEGORY_ID = "categoryId";
     private static final JsonNodeFactory JSON_NODE_FACTORY = new JsonNodeFactory(false);
     private static final String VALID_DOCUMENT_URL = "https://dm.reform.hmcts.net/documents/a1-2Z-3-x";
+    private static final String EXISTING_CASE_REFERENCE = "1234123412341234";
     protected static final String NON_EXISTENT_CASE_REFERENCE = "1234123412341289";
 
     @Mock
@@ -145,8 +165,6 @@ class CreateCaseEventServiceTest extends TestFixtures {
     @Mock
     private GlobalSearchProcessorService globalSearchProcessorService;
     @Mock
-    private HttpServletRequest request;
-    @Mock
     private SecurityClassificationServiceImpl securityClassificationService;
     @Mock
     private TimeToLiveService timeToLiveService;
@@ -155,11 +173,27 @@ class CreateCaseEventServiceTest extends TestFixtures {
     @Mock
     private ApplicationParams applicationParams;
     @Mock
+    private CaseAccessGroupUtils caseAccessGroupUtils;
+    @Mock
     private UserRepository userRepository;
     @Mock
     private UIDService uidService;
     @Mock
     private ValidateCaseFieldsOperation validateCaseFieldsOperation;
+    @Mock
+    private DecentralisedCreateCaseEventService decentralisedCreateCaseEventService;
+    @Mock
+    private PersistenceStrategyResolver resolver;
+    @Mock
+    private CasePointerRepository pointerRepository;
+    @Mock
+    private SynchronisedCaseProcessor synchronisedCaseProcessor;
+    @Mock
+    private ConditionalFieldRestorer conditionalFieldRestorer;
+    @Mock
+    private CaseAccessService caseAccessService;
+    @Mock
+    private DateCaseClosedService dateCaseClosedService;
 
     @Spy
     private CaseDocumentTimestampService caseDocumentTimestampService =
@@ -181,10 +215,11 @@ class CreateCaseEventServiceTest extends TestFixtures {
     private CaseDetails caseDetailsFromDB;
     private CaseDetails caseDetailsBefore;
     private CaseDataContent caseDataContent;
+    private AboutToSubmitCallbackResponse aboutToSubmitCallbackResponse;
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
 
         event = buildEvent();
         data = buildJsonNodeData();
@@ -200,18 +235,21 @@ class CreateCaseEventServiceTest extends TestFixtures {
         significantItem.setUrl("http://www.yahoo.com");
         significantItem.setDescription("description");
         significantItem.setType(SignificantItemType.DOCUMENT.name());
-        AboutToSubmitCallbackResponse aboutToSubmitCallbackResponse = new AboutToSubmitCallbackResponse();
+        aboutToSubmitCallbackResponse = new AboutToSubmitCallbackResponse();
         aboutToSubmitCallbackResponse.setSignificantItem(significantItem);
         aboutToSubmitCallbackResponse.setState(Optional.empty());
 
         caseDetails = new CaseDetails();
         caseDetails.setReference(Long.parseLong(CASE_REFERENCE));
         caseDetails.setCaseTypeId(CASE_TYPE_ID);
+        caseDetails.setJurisdiction(JURISDICTION_ID);
         caseDetails.setState(PRE_STATE_ID);
         caseDetails.setLastModified(LAST_MODIFIED);
         caseDetails.setLastStateModifiedDate(LAST_MODIFIED);
         caseDetailsBefore = caseDetails.shallowClone();
 
+        CaseStateDefinition preState = new CaseStateDefinition();
+        preState.setId(PRE_STATE_ID);
         CaseStateDefinition postState = new CaseStateDefinition();
         postState.setId(POST_STATE);
         IdamUser user = new IdamUser();
@@ -224,12 +262,14 @@ class CreateCaseEventServiceTest extends TestFixtures {
         doReturn(true).when(caseTypeService).isJurisdictionValid(JURISDICTION_ID, caseTypeDefinition);
         doReturn(caseEventDefinition).when(eventTriggerService).findCaseEvent(caseTypeDefinition, EVENT_ID);
         doReturn(true).when(uidService).validateUID(CASE_REFERENCE);
-        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE);
+        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE, false);
+        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE, true);
 
         doReturn(true).when(eventTriggerService).isPreStateValid(PRE_STATE_ID, caseEventDefinition);
         doReturn(caseDetails).when(caseDetailsRepository).set(caseDetails);
 
         doReturn(postState).when(caseTypeService).findState(caseTypeDefinition, POST_STATE);
+        doReturn(preState).when(caseTypeService).findState(caseTypeDefinition, PRE_STATE_ID);
         doReturn(user).when(userRepository).getUser();
         doReturn(user).when(userRepository).getUserByUserId(anyString());
         doReturn(user).when(userRepository).getUser(anyString());
@@ -247,6 +287,9 @@ class CreateCaseEventServiceTest extends TestFixtures {
         doReturn(caseDetails).when(caseDocumentService).stripDocumentHashes(any(CaseDetails.class));
 
         when(caseDocumentTimestampService.isCaseTypeUploadTimestampFeatureEnabled(any())).thenReturn(false);
+        when(resolver.isDecentralised(any(CaseDetails.class))).thenReturn(false);
+        when(resolver.isDecentralised(anyLong())).thenReturn(false);
+        when(caseAccessService.getAccessProfilesByCaseReference(anyString())).thenReturn(emptySet());
     }
 
     @Test
@@ -279,8 +322,8 @@ class CreateCaseEventServiceTest extends TestFixtures {
             emptyMap(),
             caseDetails,
             caseEventDefinition,
-            caseTypeDefinition
-        );
+            caseTypeDefinition,
+            EXISTING_CASE_REFERENCE);
 
         // THEN
         assertThat(updatedCaseDetails)
@@ -338,6 +381,106 @@ class CreateCaseEventServiceTest extends TestFixtures {
     }
 
     @Test
+    @DisplayName("should save date case closed when case moves into closed for payment state category")
+    void shouldSaveDateCaseClosedWhenCaseMovesIntoClosedForPaymentStateCategory() throws Exception {
+        // Case object after save
+        CaseDetails savedCaseDetails = caseDetails.shallowClone();
+        savedCaseDetails.setState(POST_STATE);
+        savedCaseDetails.setReference(Long.parseLong(CASE_REFERENCE));
+        savedCaseDetails.setLastStateModifiedDate(lastModifiedTimestamp);
+
+        // Case object during update before save
+        CaseDetails updatedCaseDetails = caseDetails.shallowClone();
+
+        CaseStateDefinition previousState = state(PRE_STATE_ID, "End");
+        CaseStateDefinition newState = state(POST_STATE, "CLOSED FOR PAYMENT,End");
+
+        doReturn(caseDetailsBefore, updatedCaseDetails).when(caseService).clone(caseDetails);
+        doReturn(previousState).when(caseTypeService).findState(caseTypeDefinition, PRE_STATE_ID);
+        doReturn(newState).when(caseTypeService).findState(caseTypeDefinition, POST_STATE);
+        doReturn(savedCaseDetails).when(caseDetailsRepository).set(any(CaseDetails.class));
+
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+        verify(dateCaseClosedService).updateForExistingCase(savedCaseDetails, caseDetailsBefore, caseTypeDefinition);
+    }
+
+    @Test
+    @DisplayName("should remove date case closed when case moves out of closed for payment state category")
+    void shouldRemoveDateCaseClosedWhenCaseMovesOutOfClosedForPaymentStateCategory() throws Exception {
+        String closedForPaymentState = "ClosedForPayment";
+        caseDetails.setState(closedForPaymentState);
+        caseDetailsBefore.setState(closedForPaymentState);
+
+        CaseDetails updatedCaseDetails = caseDetails.shallowClone();
+        CaseDetails savedCaseDetails = caseDetails.shallowClone();
+        savedCaseDetails.setState(POST_STATE);
+        savedCaseDetails.setReference(Long.parseLong(CASE_REFERENCE));
+
+        CaseStateDefinition previousState = state(closedForPaymentState, "CLOSED FOR PAYMENT,End");
+        CaseStateDefinition newState = state(POST_STATE, "End");
+
+        doReturn(caseDetailsBefore, updatedCaseDetails).when(caseService).clone(caseDetails);
+        doReturn(true).when(eventTriggerService).isPreStateValid(closedForPaymentState, caseEventDefinition);
+        doReturn(previousState).when(caseTypeService).findState(caseTypeDefinition, closedForPaymentState);
+        doReturn(newState).when(caseTypeService).findState(caseTypeDefinition, POST_STATE);
+        doReturn(savedCaseDetails).when(caseDetailsRepository).set(any(CaseDetails.class));
+
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        verify(dateCaseClosedService).updateForExistingCase(savedCaseDetails, caseDetailsBefore, caseTypeDefinition);
+    }
+
+    @Test
+    @DisplayName("should use about to submit state override when updating date case closed")
+    void shouldUseAboutToSubmitStateOverrideWhenUpdatingDateCaseClosed() throws Exception {
+        String callbackState = "CallbackClosedForPayment";
+
+        CaseStateDefinition callbackStateDefinition = new CaseStateDefinition();
+        callbackStateDefinition.setId(callbackState);
+        callbackStateDefinition.setStateCategory("CLOSED FOR PAYMENT,End");
+        // Case object passed into the about-to-submit callback
+        CaseDetails updatedCaseDetails = caseDetails.shallowClone();
+
+        // createCaseEvent() clones case for before snapshot, then clones again for update
+        doReturn(caseDetailsBefore, updatedCaseDetails).when(caseService).clone(caseDetails);
+        doAnswer(invocation -> invocation.getArgument(0))
+            .when(caseDocumentService).stripDocumentHashes(any(CaseDetails.class));
+        doAnswer(invocation -> {
+            CaseDetails callbackCaseDetails = invocation.getArgument(2);
+            callbackCaseDetails.setState(callbackState);
+            aboutToSubmitCallbackResponse.setState(Optional.of(callbackState));
+            return aboutToSubmitCallbackResponse;
+        }).when(callbackInvoker).invokeAboutToSubmitCallback(any(),
+            any(),
+            any(),
+            any(),
+            any());
+        // Return the callback-mutated case as the saved final case
+        doAnswer(invocation -> invocation.getArgument(0)).when(caseDetailsRepository).set(any(CaseDetails.class));
+        CaseStateDefinition previousState = state(PRE_STATE_ID, "End");
+        CaseStateDefinition newState = state(POST_STATE, "End");
+        doReturn(previousState).when(caseTypeService).findState(caseTypeDefinition, PRE_STATE_ID);
+        doReturn(newState).when(caseTypeService).findState(caseTypeDefinition, POST_STATE);
+        doReturn(callbackStateDefinition).when(caseTypeService).findState(caseTypeDefinition, callbackState);
+
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+        ArgumentCaptor<CaseDetails> finalCaseDetailsCaptor =
+            ArgumentCaptor.forClass(CaseDetails.class);
+
+        InOrder inOrder = inOrder(casePostStateService, callbackInvoker);
+        inOrder.verify(casePostStateService).evaluateCaseState(caseEventDefinition, updatedCaseDetails);
+        inOrder.verify(callbackInvoker).invokeAboutToSubmitCallback(caseEventDefinition,
+            caseDetailsBefore,
+            updatedCaseDetails,
+            caseTypeDefinition,
+            IGNORE_WARNING);
+        verify(dateCaseClosedService).updateForExistingCase(finalCaseDetailsCaptor.capture(),
+            eq(caseDetailsBefore),
+            eq(caseTypeDefinition));
+        assertThat(finalCaseDetailsCaptor.getValue().getState()).isEqualTo(callbackState);
+    }
+
+    @Test
     @DisplayName("should invoke about to submit callback")
     void shouldInvokeAboutToSubmitCallback() {
         createCaseEvent();
@@ -348,6 +491,52 @@ class CreateCaseEventServiceTest extends TestFixtures {
             caseTypeDefinition,
             IGNORE_WARNING);
         verify(globalSearchProcessorService).populateGlobalSearchData(any(CaseTypeDefinition.class), anyMap());
+    }
+
+    @Test
+    @DisplayName("should set supplementary data when present in about to submit callback response")
+    void shouldSetSupplementaryDataWhenPresentInAboutToSubmitCallback() {
+        // GIVEN - Create supplementary_data map
+        final Map<String, JsonNode> supplementaryDataMap = new HashMap<>();
+        supplementaryDataMap.put("key1", TextNode.valueOf("value1"));
+        supplementaryDataMap.put("key2", IntNode.valueOf(42));
+
+        // Mock callbackInvoker to set supplementary_data on the CaseDetails
+        doAnswer(invocation -> {
+            CaseDetails caseDetailsArg = invocation.getArgument(2);
+            caseDetailsArg.setSupplementaryData(supplementaryDataMap);
+            return aboutToSubmitCallbackResponse;
+        }).when(callbackInvoker).invokeAboutToSubmitCallback(any(),
+            any(),
+            any(),
+            any(),
+            any());
+
+        // WHEN
+        final CreateCaseEventResult caseEventResult = underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN
+        assertAll(
+            () -> verify(caseDetailsRepository, times(2)).findByReference(anyString(), anyBoolean()),
+            () -> assertNotNull(caseEventResult.getSavedCaseDetails().getSupplementaryData()),
+            () -> assertThat(caseEventResult.getSavedCaseDetails().getSupplementaryData().get("key1").asText())
+                .isEqualTo("value1"),
+            () -> assertThat(caseEventResult.getSavedCaseDetails().getSupplementaryData().get("key2").asInt())
+                .isEqualTo(42)
+        );
+    }
+
+    @Test
+    @DisplayName("should not set supplementary data when not present in about to submit callback response")
+    void shouldNotSetSupplementaryDataWhenNotPresentInAboutToSubmitCallback() {
+        // GIVEN - callbackInvoker doesn't set supplementary_data (default behavior)
+
+        // WHEN
+        final CreateCaseEventResult caseEventResult = underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN
+        verify(caseDetailsRepository, times(2)).findByReference(anyString(), anyBoolean());
+        assertNull(caseEventResult.getSavedCaseDetails().getSupplementaryData());
     }
 
     @Test
@@ -488,6 +677,7 @@ class CreateCaseEventServiceTest extends TestFixtures {
         doReturn(state).when(caseTypeService).findState(caseTypeDefinition, POST_STATE);
         caseDetails.setState(POST_STATE);
         doReturn(caseDetails).when(caseDocumentService).stripDocumentHashes(any(CaseDetails.class));
+        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE);
 
         final CreateCaseEventResult caseEventResult = underTest.createCaseSystemEvent(CASE_REFERENCE,
             ATTRIBUTE_PATH,
@@ -553,13 +743,12 @@ class CreateCaseEventServiceTest extends TestFixtures {
     @DisplayName("should throw Resource Not Found Exception when no case reference found")
     void shouldThrowResourceNotFoundExceptionWhenNoCaseReferenceFound() throws Exception {
         CaseDetailsRepository defaultCaseDetailsRepository = mock(DefaultCaseDetailsRepository.class);
-        doReturn(Optional.empty()).when(defaultCaseDetailsRepository).findByReference(NON_EXISTENT_CASE_REFERENCE);
-        assertThrows(ResourceNotFoundException.class, () -> {
-            underTest.createCaseSystemEvent(NON_EXISTENT_CASE_REFERENCE,
-                ATTRIBUTE_PATH,
-                CATEGORY_ID,
-                new Event());
-        });
+        doReturn(Optional.empty()).when(defaultCaseDetailsRepository)
+            .findByReference(NON_EXISTENT_CASE_REFERENCE, false);
+        assertThrows(ResourceNotFoundException.class, () -> underTest.createCaseSystemEvent(NON_EXISTENT_CASE_REFERENCE,
+            ATTRIBUTE_PATH,
+            CATEGORY_ID,
+            new Event()));
 
         assertAll(
             () -> verify(caseTypeService, times(0)).findState(any(), any()),
@@ -577,10 +766,12 @@ class CreateCaseEventServiceTest extends TestFixtures {
         ObjectNode objectNode = createBasicDoc();
         data.put("dataKey1", objectNode);
         caseDetails.setData(data);
+        caseTypeDefinition.setCaseFieldDefinitions(List.of(buildDocumentCaseField("dataKey1")));
         CaseDetailsRepository defaultCaseDetailsRepository = mock(CaseDetailsRepository.class);
 
-        doReturn(Optional.of(caseDetailsFromDB)).when(defaultCaseDetailsRepository).findByReference(CASE_REFERENCE);
-        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE);
+        doReturn(Optional.of(caseDetailsFromDB)).when(defaultCaseDetailsRepository)
+            .findByReference(CASE_REFERENCE, true);
+        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE, false);
         when(caseDocumentTimestampService.isCaseTypeUploadTimestampFeatureEnabled(any())).thenReturn(true);
 
         final CreateCaseEventResult caseEventResult = underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
@@ -598,19 +789,205 @@ class CreateCaseEventServiceTest extends TestFixtures {
     }
 
     @Test
+    @DisplayName("should only attach documents that are present in saved case data")
+    void shouldOnlyAttachDocumentsPresentInSavedCaseData() {
+        // GIVEN
+        final List<DocumentHashToken> allDocumentHashes = List.of(HASH_TOKEN_A1, HASH_TOKEN_A2);
+        final List<DocumentHashToken> verifiedDocumentHashes = List.of(HASH_TOKEN_A1);
+
+        doReturn(allDocumentHashes).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(verifiedDocumentHashes).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(allDocumentHashes, caseDetails.getData());
+        doReturn(true).when(applicationParams).isAttachDocumentEnabled();
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN
+        verify(caseDocumentService).filterDocumentHashesAgainstSavedData(
+            allDocumentHashes, caseDetails.getData());
+        verify(caseDocumentService).attachCaseDocuments(
+            CASE_REFERENCE,
+            CASE_TYPE_ID,
+            JURISDICTION_ID,
+            verifiedDocumentHashes
+        );
+    }
+
+    @Test
+    @DisplayName("should not attach any documents when callback drops all document fields")
+    void shouldNotAttachDocumentsWhenCallbackDropsAllDocumentFields() {
+        // GIVEN - callback drops the document, so all document hashes are filtered out
+        final List<DocumentHashToken> allDocumentHashes = List.of(HASH_TOKEN_A1, HASH_TOKEN_A2);
+
+        doReturn(allDocumentHashes).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(List.of()).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(allDocumentHashes, caseDetails.getData());
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN
+        verify(caseDocumentService).filterDocumentHashesAgainstSavedData(
+            allDocumentHashes, caseDetails.getData());
+        verify(caseDocumentService).attachCaseDocuments(
+            CASE_REFERENCE,
+            CASE_TYPE_ID,
+            JURISDICTION_ID,
+            List.of()
+        );
+    }
+
+    @Test
+    @DisplayName("should attach all documents when all are present in saved case data")
+    void shouldAttachAllDocumentsWhenAllPresentInSavedCaseData() {
+        // GIVEN - all documents survive through callback and are saved
+        final List<DocumentHashToken> allDocumentHashes = List.of(HASH_TOKEN_A1, HASH_TOKEN_A2);
+
+        doReturn(allDocumentHashes).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(allDocumentHashes).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(allDocumentHashes, caseDetails.getData());
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN
+        verify(caseDocumentService).filterDocumentHashesAgainstSavedData(
+            allDocumentHashes, caseDetails.getData());
+        verify(caseDocumentService).attachCaseDocuments(
+            CASE_REFERENCE,
+            CASE_TYPE_ID,
+            JURISDICTION_ID,
+            allDocumentHashes
+        );
+    }
+
+    @Test
+    @DisplayName("should filter document hashes using saved case data not pre-save data")
+    void shouldFilterDocumentHashesUsingFinalSavedCaseDataNotPreSaveData() {
+        // GIVEN
+        final List<DocumentHashToken> allDocumentHashes = List.of(HASH_TOKEN_A1, HASH_TOKEN_A2);
+        final List<DocumentHashToken> verifiedDocumentHashes = List.of(HASH_TOKEN_A1);
+
+        // savedCaseDetails returned from repository after save
+        final CaseDetails savedCaseDetails = new CaseDetails();
+        savedCaseDetails.setReference(Long.parseLong(CASE_REFERENCE));
+        savedCaseDetails.setCaseTypeId(CASE_TYPE_ID);
+        savedCaseDetails.setState(POST_STATE);
+        final Map<String, JsonNode> savedData = Map.of("savedKey", JSON_NODE_FACTORY.textNode("savedValue"));
+        savedCaseDetails.setData(savedData);
+
+        doReturn(savedCaseDetails).when(caseDetailsRepository).set(any(CaseDetails.class));
+        doReturn(allDocumentHashes).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(verifiedDocumentHashes).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(allDocumentHashes, savedData);
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN - verify filter was called with the data from the repository response
+        // not from caseDetailsAfterCallbackWithoutHashes
+        verify(caseDocumentService).filterDocumentHashesAgainstSavedData(allDocumentHashes, savedData);
+        verify(caseDocumentService).attachCaseDocuments(
+            CASE_REFERENCE,
+            CASE_TYPE_ID,
+            JURISDICTION_ID,
+            verifiedDocumentHashes
+        );
+    }
+
+    @Test
+    @DisplayName("should call filterDocumentHashesAgainstSavedData before attachCaseDocuments")
+    void shouldCallFilterBeforeAttachCaseDocuments() {
+        // GIVEN
+        final List<DocumentHashToken> allDocumentHashes = List.of(HASH_TOKEN_A1);
+        final List<DocumentHashToken> verifiedDocumentHashes = List.of(HASH_TOKEN_A1);
+
+        doReturn(allDocumentHashes).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(verifiedDocumentHashes).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(any(), any());
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN - verify ordering: filter must be called before attach
+        final var inOrder = org.mockito.Mockito.inOrder(caseDocumentService);
+        inOrder.verify(caseDocumentService).filterDocumentHashesAgainstSavedData(any(), any());
+        inOrder.verify(caseDocumentService).attachCaseDocuments(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should call filterDocumentHashesAgainstSavedData after saveCaseDetails")
+    void shouldCallFilterAfterSaveCaseDetails() {
+        // GIVEN
+        final List<DocumentHashToken> allDocumentHashes = List.of(HASH_TOKEN_A1);
+
+        doReturn(allDocumentHashes).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(allDocumentHashes).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(any(), any());
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN - verify ordering: save must happen before filter
+        final var inOrder = org.mockito.Mockito.inOrder(caseDetailsRepository, caseDocumentService);
+        inOrder.verify(caseDetailsRepository).set(any(CaseDetails.class));
+        inOrder.verify(caseDocumentService).filterDocumentHashesAgainstSavedData(any(), any());
+    }
+
+    @Test
+    @DisplayName("should not call filterDocumentHashesAgainstSavedData when no document hashes extracted")
+    void shouldNotCallFilterWhenNoDocumentHashesExtracted() {
+        // GIVEN
+        doReturn(List.of()).when(caseDocumentService).extractDocumentHashToken(
+            anyMap(), anyMap(), anyMap());
+        doReturn(List.of()).when(caseDocumentService)
+            .filterDocumentHashesAgainstSavedData(List.of(), caseDetails.getData());
+
+        // WHEN
+        underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
+
+        // THEN
+        verify(caseDocumentService).filterDocumentHashesAgainstSavedData(List.of(), caseDetails.getData());
+        verify(caseDocumentService).attachCaseDocuments(
+            CASE_REFERENCE,
+            CASE_TYPE_ID,
+            JURISDICTION_ID,
+            List.of()
+        );
+    }
+
+    private CaseFieldDefinition buildDocumentCaseField(String id) {
+        FieldTypeDefinition fieldTypeDefinition = new FieldTypeDefinition();
+        fieldTypeDefinition.setType(FieldTypeDefinition.DOCUMENT);
+        fieldTypeDefinition.setRegularExpression(".pdf,.docx,.html,.htm");
+        CaseFieldDefinition caseFieldDefinition = new CaseFieldDefinition();
+        caseFieldDefinition.setId(id);
+        caseFieldDefinition.setFieldTypeDefinition(fieldTypeDefinition);
+        return caseFieldDefinition;
+    }
+
+    @Test
     @DisplayName("should not replace upload timestamp in a document")
     void shouldNotReplaceUploadTimestampInDocument() throws Exception {
         Map<String, JsonNode> data = Maps.newHashMap();
         ObjectNode objectNode = createBasicDoc();
         final String uploadTimestamp = "2001-01-01T01:02:03.00Z";
-        objectNode.put(UPLOAD_TIMESTAMP, new TextNode(uploadTimestamp));
+        objectNode.set(UPLOAD_TIMESTAMP, new TextNode(uploadTimestamp));
         data.put("dataKey1", objectNode);
         caseDetails.setData(data);
         caseDetailsFromDB = caseDetails.shallowClone();
         CaseDetailsRepository defaultCaseDetailsRepository = mock(CaseDetailsRepository.class);
 
-        doReturn(Optional.of(caseDetailsFromDB)).when(defaultCaseDetailsRepository).findByReference(CASE_REFERENCE);
-        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE);
+        doReturn(Optional.of(caseDetailsFromDB)).when(defaultCaseDetailsRepository)
+            .findByReference(CASE_REFERENCE, true);
+        doReturn(Optional.of(caseDetails)).when(caseDetailsRepository).findByReference(CASE_REFERENCE, false);
 
         final CreateCaseEventResult caseEventResult = underTest.createCaseEvent(CASE_REFERENCE, caseDataContent);
 
@@ -645,11 +1022,18 @@ class CreateCaseEventServiceTest extends TestFixtures {
 
     private ObjectNode createBasicDoc() {
         ObjectNode node = MAPPER.createObjectNode();
-        node.put(DOCUMENT_URL, new TextNode(VALID_DOCUMENT_URL));
-        node.put(DOCUMENT_BINARY_URL, new TextNode(VALID_DOCUMENT_URL + "/binary"));
-        node.put("document_filename", new TextNode("test-a5.pdf"));
+        node.set(DOCUMENT_URL, new TextNode(VALID_DOCUMENT_URL));
+        node.set(DOCUMENT_BINARY_URL, new TextNode(VALID_DOCUMENT_URL + "/binary"));
+        node.set("document_filename", new TextNode("test-a5.pdf"));
 
         return node;
+    }
+
+    private CaseStateDefinition state(String id, String stateCategory) {
+        CaseStateDefinition state = new CaseStateDefinition();
+        state.setId(id);
+        state.setStateCategory(stateCategory);
+        return state;
     }
 
 }

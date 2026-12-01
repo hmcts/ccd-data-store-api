@@ -2,13 +2,13 @@ package uk.gov.hmcts.ccd.domain.model.definition;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.io.Serializable;
 import java.util.List;
 
-@ApiModel(description = "")
+@Schema
 public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefinition> {
 
     @JsonIgnore
@@ -20,8 +20,9 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
     private Integer displayOrder = null;
     private String titleDisplay;
     private List<AccessControlList> accessControlLists;
+    private String stateCategory = null;
 
-    @ApiModelProperty(required = true, value = "")
+    @Schema(required = true)
     @JsonProperty("id")
     public String getId() {
         return id;
@@ -34,7 +35,7 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
     /**
      * Short name to display.
      **/
-    @ApiModelProperty(value = "Short name to display.")
+    @Schema(description = "Short name to display.")
     @JsonProperty("name")
     public String getName() {
         return name;
@@ -44,7 +45,7 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
         this.name = name;
     }
 
-    @ApiModelProperty(value = "")
+    @Schema
     @JsonProperty("description")
     public String getDescription() {
         return description;
@@ -63,7 +64,7 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
         this.displayOrder = displayOrder;
     }
 
-    @ApiModelProperty(value = "Title label to be displayed for state")
+    @Schema(description = "Title label to be displayed for state")
     @JsonProperty("title_display")
     public String getTitleDisplay() {
         return titleDisplay;
@@ -73,7 +74,7 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
         this.titleDisplay = titleDisplay;
     }
 
-    @ApiModelProperty(value = "State Access Control Lists")
+    @Schema(description = "State Access Control Lists")
     @JsonProperty("acls")
     public List<AccessControlList> getAccessControlLists() {
         return accessControlLists;
@@ -81,6 +82,16 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
 
     public void setAccessControlLists(List<AccessControlList> accessControlLists) {
         this.accessControlLists = accessControlLists;
+    }
+
+    @JsonIgnore
+    public String getStateCategory() {
+        return stateCategory;
+    }
+
+    @JsonProperty("state_category")
+    public void setStateCategory(String stateCategory) {
+        this.stateCategory = stateCategory;
     }
 
     @JsonIgnore
@@ -93,6 +104,7 @@ public class CaseStateDefinition implements Serializable, Copyable<CaseStateDefi
         copy.setDisplayOrder(this.getDisplayOrder());
         copy.setTitleDisplay(this.getTitleDisplay());
         copy.setAccessControlLists(createACLCopyList(this.getAccessControlLists()));
+        copy.setStateCategory(this.getStateCategory());
 
         return copy;
     }

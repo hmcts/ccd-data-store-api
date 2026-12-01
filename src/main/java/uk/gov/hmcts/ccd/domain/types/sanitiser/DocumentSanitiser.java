@@ -1,11 +1,5 @@
 package uk.gov.hmcts.ccd.domain.types.sanitiser;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import uk.gov.hmcts.ccd.ApplicationParams;
 import uk.gov.hmcts.ccd.domain.model.definition.FieldTypeDefinition;
 import uk.gov.hmcts.ccd.domain.types.sanitiser.client.DocumentManagementRestClient;
@@ -14,11 +8,18 @@ import uk.gov.hmcts.ccd.domain.types.sanitiser.document.Document;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ServiceException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 
-import javax.inject.Inject;
-import javax.inject.Named;
-import javax.inject.Singleton;
 import java.net.URI;
 import java.net.URISyntaxException;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Named
 @Singleton
@@ -62,17 +63,7 @@ public class DocumentSanitiser implements Sanitiser {
             final String documentUrl = fieldData.get(DOCUMENT_URL).textValue();
 
             sanitisedData.put(DOCUMENT_URL, documentUrl);
-
-            String caseDocumentAmEndpoint;
-            try {
-                URI uri = new URI(documentUrl);
-                String documentUrlPath = uri.getPath();
-                caseDocumentAmEndpoint = applicationParams.getCaseDocumentAmUrl() + "/cases" + documentUrlPath;
-            } catch (URISyntaxException | NullPointerException e) {
-                throw new ServiceException("invalid documentUrl", e);
-            }
-
-            Document document = documentManagementRestClient.getDocument(fieldTypeDefinition, caseDocumentAmEndpoint);
+            Document document = retrieveDocument(fieldTypeDefinition, documentUrl);
 
             Binary binary = document.get_links().getBinary();
             validateBinaryLink(fieldTypeDefinition, binary);
@@ -94,6 +85,27 @@ public class DocumentSanitiser implements Sanitiser {
             validateDocumentFilename(fieldTypeDefinition, document);
             sanitisedData.put(DOCUMENT_FILENAME, document.getOriginalDocumentName());
             return sanitisedData;
+        }
+    }
+
+    private Document retrieveDocument(FieldTypeDefinition fieldTypeDefinition, String documentUrl) {
+        // TODO: Remove this feature flag once all services have migrated to CDAM.
+        // At that point, dm-store will only allow CDAM to call its APIs directly,
+        // and data-store should always go through case-doc-am-api.
+        if (applicationParams.isDocumentSanitiserCaseDocAMEnable()) {
+            return retrieveDocumentFromCaseDocAM(fieldTypeDefinition, documentUrl);
+        }
+        return documentManagementRestClient.getDocument(fieldTypeDefinition, documentUrl);
+    }
+
+    private Document retrieveDocumentFromCaseDocAM(FieldTypeDefinition fieldTypeDefinition, String documentUrl) {
+        try {
+            final URI uri = new URI(documentUrl);
+            final String documentUrlPath = uri.getPath();
+            final String caseDocumentAmEndpoint = applicationParams.getCaseDocumentAmUrl() + "/cases" + documentUrlPath;
+            return documentManagementRestClient.getDocument(fieldTypeDefinition, caseDocumentAmEndpoint);
+        } catch (URISyntaxException | NullPointerException e) {
+            throw new ServiceException("Invalid document URL format: " + documentUrl, e);
         }
     }
 

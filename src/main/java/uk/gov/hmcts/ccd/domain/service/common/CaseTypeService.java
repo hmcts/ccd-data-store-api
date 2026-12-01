@@ -13,9 +13,9 @@ import uk.gov.hmcts.ccd.domain.types.ValidationResult;
 import uk.gov.hmcts.ccd.endpoint.exceptions.CaseValidationException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
 
-import javax.inject.Inject;
-import javax.inject.Named;
-import javax.inject.Singleton;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,10 +44,20 @@ public class CaseTypeService {
             .stream()
             .filter(state -> state.getId().equals(stateId))
             .findFirst();
-        return optionalState.orElseThrow(() -> new //
-            ResourceNotFoundException(String.format("No state found with id '%s' for case type '%s'",
-                                                    stateId,
-                                                    caseTypeDefinition.getId())));
+        return optionalState.orElseThrow(() -> new ResourceNotFoundException(
+            String.format("No state found with id '%s' for case type '%s'",
+                stateId,
+                caseTypeDefinition.getId())));
+    }
+
+    public Optional<CaseStateDefinition> findStateIfPresent(CaseTypeDefinition caseTypeDefinition, String stateId) {
+        if (caseTypeDefinition.getStates() == null || stateId == null) {
+            return Optional.empty();
+        }
+        return caseTypeDefinition.getStates()
+            .stream()
+            .filter(state -> stateId.equals(state.getId()))
+            .findFirst();
     }
 
     public Boolean isJurisdictionValid(final String jurisdictionId,

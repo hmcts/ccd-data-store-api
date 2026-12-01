@@ -34,6 +34,7 @@ public class FieldTypeDefinition implements Serializable, Copyable<FieldTypeDefi
     public static final String DATE = "Date";
     public static final String DOCUMENT = "Document";
     public static final String TEXT = "Text";
+    public static final String RICH_TEXT_AREA = "RichTextArea";
     public static final String WAYS_TO_PAY = "WaysToPay";
     public static final String FLAG_LAUNCHER = "FlagLauncher";
     public static final String COMPONENT_LAUNCHER = "ComponentLauncher";
@@ -137,6 +138,24 @@ public class FieldTypeDefinition implements Serializable, Copyable<FieldTypeDefi
         return type.equalsIgnoreCase(DYNAMIC_LIST)
             || type.equalsIgnoreCase(DYNAMIC_RADIO_LIST)
             || type.equalsIgnoreCase(DYNAMIC_MULTI_SELECT_LIST);
+    }
+
+    /**
+     * Retrieves a complex field from the list of complex fields by its ID.
+     * This method is useful for fetching subfields in a type-safe and readable way.
+     *
+     * @param fieldName The ID of the complex field to retrieve.
+     * @return An Optional containing the matching CaseFieldDefinition if found, or empty otherwise.
+     */
+    @JsonIgnore
+    public Optional<CaseFieldDefinition> getComplexFieldById(String fieldName) {
+        if (this.getComplexFields() == null) {
+            return Optional.empty();
+        }
+        return this.getComplexFields()
+            .stream()
+            .filter(subField -> subField.getId().equals(fieldName))
+            .findFirst();
     }
 
     public String getId() {

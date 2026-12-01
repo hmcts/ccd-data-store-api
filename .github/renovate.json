@@ -1,26 +1,29 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "local>hmcts/.github:renovate-config"
+    "local>hmcts/.github:renovate-config",
+    "local>hmcts/.github//renovate/automerge-minor"
   ],
-  "labels": [
-    "Renovate-dependencies"
-  ],
-  "major": {
-    "dependencyDashboardApproval": true
-  },
+  "labels": ["Renovate Dependencies"],
+  "schedule": ["* 16-19 * * 1-5"],
+  "automergeSchedule": ["* 14-18 * * 1-4"],
+  "platformAutomerge": false,
   "packageRules": [
     {
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
+      "description": "Always update BEFTA dependencies to latest stable release",
+      "matchManagers": ["gradle"],
+      "matchDepNames": [
+        "ccd-test-definitions",
+        "befta-fw"
       ],
-      "groupName": "All patch-minor dependencies",
-      "groupSlug": "All-minor-patch",
-      "addLabels": [
-        "Renovate All-minor-patch"
-      ],
-      "automerge": false
+      "matchCurrentValue": "!/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
+      "enabled": false,
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
+      "prPriority": 100,
+      "schedule": ["at any time"],
+      "automerge": true,
+      "dependencyDashboardApproval": false,
+      "minimumReleaseAge": null
     }
   ]
 }
