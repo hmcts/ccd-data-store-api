@@ -421,6 +421,8 @@ dependencies {
     contractTestImplementation group: 'au.com.dius.pact.provider', name: 'junit5', version: pactProviderVersion
     contractTestImplementation group: 'au.com.dius.pact.consumer', name: 'junit5', version: versions.pact_version
     contractTestRuntimeOnly group: 'au.com.dius.pact.consumer', name: 'junit5', version: versions.pact_version
+    // IDEA marks contractTest sources as test sources; compileOnly keeps the consumer API on that classpath.
+    testCompileOnly group: 'au.com.dius.pact.consumer', name: 'junit5', version: versions.pact_version
     contractTestImplementation group: 'au.com.dius.pact.provider', name: 'spring', version: pactProviderVersion
     contractTestImplementation group: 'au.com.dius.pact.provider', name: 'junit5spring', version: pactProviderVersion
     contractTestAnnotationProcessor group: 'org.projectlombok', name: 'lombok', version: lombokVersion
@@ -941,13 +943,14 @@ def getCheckedOutGitCommitHash() {
     'git rev-parse --verify --short HEAD'.execute().text.trim()
 }
 
-task runAndPublishConsumerPactTests(type: Test){
+task runConsumerPactTests(type: Test) {
     logger.lifecycle("Runs consumer pact tests")
-    systemProperty 'pact.rootDir', "pacts"
+    useJUnitPlatform()
+    systemProperty 'pact.rootDir', "${buildDir}/pacts"
     testClassesDirs = sourceSets.contractTest.output.classesDirs
     classpath = sourceSets.contractTest.runtimeClasspath
-    include "uk/gov/hmcts/reform/**"
     include "uk/gov/hmcts/rd/**"
+    maxParallelForks = 1
 }
 
 pact {
@@ -955,14 +958,20 @@ pact {
         pactBrokerUrl = System.getenv("PACT_BROKER_FULL_URL") ?: 'http://localhost:80'
     }
     publish {
-        pactDirectory = 'pacts'
+        pactDirectory = "${buildDir}/pacts"
         tags = [System.getenv("PACT_BRANCH_NAME") ?: 'Dev']
         version = System.getenv("GIT_COMMIT") ?: "local-${System.currentTimeMillis()}"
     }
 }
 
-runAndPublishConsumerPactTests.finalizedBy pactPublish
-check.dependsOn runAndPublishConsumerPactTests
+task runAndPublishConsumerPactTests {
+    group = 'verification'
+    description = 'Runs consumer pact tests and publishes contracts to the Pact Broker'
+    dependsOn runConsumerPactTests, pactPublish
+}
+
+pactPublish.mustRunAfter runConsumerPactTests
+check.dependsOn runConsumerPactTests
 
 task runProviderPactVerification(type:Test) {
     logger.lifecycle("Runs provider pact Tests")
@@ -1030,10 +1039,6 @@ tasks.named("processAatResources") {
 
 tasks.named("processContractTestResources") {
     duplicatesStrategy = 'include'
-}
-
-rootProject.tasks.named('runAndPublishConsumerPactTests') {
-    maxParallelForks = 1
 }
 
 void configRemoteRunTask(Task execTask, String env) {

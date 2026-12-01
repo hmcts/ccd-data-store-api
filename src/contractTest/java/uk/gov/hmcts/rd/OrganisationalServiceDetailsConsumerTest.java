@@ -2,6 +2,8 @@ package uk.gov.hmcts.rd;
 
 
 import au.com.dius.pact.consumer.dsl.PactBuilder;
+import au.com.dius.pact.consumer.dsl.PactDslJsonArray;
+import au.com.dius.pact.consumer.dsl.PactDslJsonRootValue;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
 import au.com.dius.pact.core.model.V4Pact;
 import au.com.dius.pact.core.model.annotations.Pact;
@@ -43,11 +45,24 @@ public class OrganisationalServiceDetailsConsumerTest extends AbstractCcdConsume
             .path("/refdata/location/orgServices")
             .method("GET")
             .matchHeader("Authorization", "Bearer .*", "Bearer UserAuthToken")
-            .matchHeader("ServiceAuthorization", "Bearer .*", "ServiceToken")
+            .matchHeader("ServiceAuthorization", "Bearer .*", "Bearer ServiceToken")
             .willRespondWith()
             .status(200)
             .matchHeader(HttpHeaders.CONTENT_TYPE, "application\\/json", MediaType.APPLICATION_JSON_VALUE)
-            .body(loadFile("refdata/org_details.json"))
+            .body(PactDslJsonArray.arrayMinLike(1)
+                .integerType("service_id", 1L)
+                .stringType("org_unit", "orgUnit")
+                .stringType("business_area", "BusinessArea")
+                .stringType("sub_business_area", "OrgSubBusinessArea")
+                .stringType("jurisdiction", "Jurisdiction")
+                .stringType("service_description", "Civil Enforcement")
+                .stringType("service_code", "AAA1")
+                .stringType("service_short_description", "Civil Enforcement")
+                .stringType("ccd_service_name", "CCDSERVICENAME")
+                .stringMatcher("last_update",
+                    "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}",
+                    "2023-10-05T12:00:00")
+                .eachLike("ccd_case_types", PactDslJsonRootValue.stringType("CCDCASETYPE1"), 1))
             .toPact(V4Pact.class);
     }
 
@@ -73,4 +88,3 @@ public class OrganisationalServiceDetailsConsumerTest extends AbstractCcdConsume
         assertEquals("CCDCASETYPE1", service.getCcdCaseTypes().get(0));
     }
 }
-

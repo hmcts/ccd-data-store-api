@@ -1,6 +1,7 @@
 package uk.gov.hmcts.rd;
 
 import au.com.dius.pact.consumer.dsl.PactBuilder;
+import au.com.dius.pact.consumer.dsl.PactDslJsonArray;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
 import au.com.dius.pact.core.model.V4Pact;
 import au.com.dius.pact.core.model.annotations.Pact;
@@ -42,11 +43,47 @@ public class BuildingLocationDetailsConsumerTest extends AbstractCcdConsumerTest
             .path("/refdata/location/building-locations")
             .method("GET")
             .matchHeader("Authorization", "Bearer .*", "Bearer UserAuthToken")
-            .matchHeader("ServiceAuthorization", "Bearer .*", "ServiceToken")
+            .matchHeader("ServiceAuthorization", "Bearer .*", "Bearer ServiceToken")
             .willRespondWith()
             .status(200)
             .matchHeader(HttpHeaders.CONTENT_TYPE, "application\\/json", MediaType.APPLICATION_JSON_VALUE)
-            .body(loadFile("refdata/building_locations.json"))
+            .body(PactDslJsonArray.arrayMinLike(1)
+                .stringType("building_location_id", "BL-ID")
+                .stringType("building_location_name", "54 TEST ROAD")
+                .stringType("epimms_id", "123")
+                .stringType("building_location_status", "LIVE")
+                .stringType("area", "North")
+                .stringType("region", "Midlands")
+                .stringType("region_id", "1")
+                .stringType("cluster_name", "NBC")
+                .stringType("cluster_id", "1")
+                .stringType("court_finder_url", "https://testUrl.com")
+                .stringType("postcode", "T33ST")
+                .stringType("address", "TEST ROAD")
+                .minArrayLike("court_venues", 1)
+                    .stringType("court_venue_id", "CV-ID-1")
+                    .stringType("epimms_id", "123")
+                    .stringType("site_name", "Aberdeen Tribunal Hearing Centre 1")
+                    .stringType("region_id", "1")
+                    .stringType("region", "Midlands")
+                    .stringType("court_type", "Tribunal")
+                    .stringType("court_type_id", "10")
+                    .stringType("cluster_id", "1")
+                    .stringType("cluster_name", "NBC")
+                    .stringType("open_for_public", "Yes")
+                    .stringType("court_address", "1 Tribunal Street")
+                    .stringType("postcode", "AB11 6LT")
+                    .stringType("phone_number", "01234 567890")
+                    .stringMatcher("closed_date", "\\d{4}-\\d{2}-\\d{2}", "2021-01-01")
+                    .stringType("court_location_code", "12345")
+                    .stringType("dx_address", "DX 123456")
+                    .stringType("welsh_site_name", "Canolfan Wrandawiad Abertawe 1")
+                    .stringType("welsh_court_address", "Tribiwnlys")
+                    .stringType("court_status", "Open")
+                    .stringMatcher("court_open_date", "\\d{4}-\\d{2}-\\d{2}", "2020-01-01")
+                    .stringType("court_name", "Aberdeen Tribunal Hearing Centre")
+                    .closeObject()
+                .closeArray())
             .toPact(V4Pact.class);
     }
 
