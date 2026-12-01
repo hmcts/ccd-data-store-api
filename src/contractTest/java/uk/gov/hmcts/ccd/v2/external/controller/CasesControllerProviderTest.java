@@ -237,7 +237,6 @@ public class CasesControllerProviderTest extends WireMockBaseContractTest {
         contractTestIdempotencyKeyHolder.resetKey();
         createEventOperation.setTestCaseReference(null);
         BaseType.setCaseDefinitionRepository(contractTestCaseDefinitionRepository);
-        System.getProperties().setProperty("pact.verifier.publishResults", "true");
         when(userAuthorisation.getAccessLevel()).thenReturn(UserAuthorisation.AccessLevel.ALL);
         when(userAuthorisation.getUserId()).thenReturn("userId");
         when(userRepository.getUserId()).thenReturn("userId");
