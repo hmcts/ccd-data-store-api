@@ -9,8 +9,10 @@ import io.restassured.filter.Filter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import uk.gov.hmcts.befta.TestAutomationAdapter;
@@ -21,7 +23,11 @@ import uk.gov.hmcts.befta.util.EnvironmentVariableUtils;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,10 +37,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,9 +53,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -262,6 +275,100 @@ class RoleAssignmentCleanupTest {
         verifyNoInteractions(adapter);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void loadsCleanupUserFromContextClasspathWithEncodedPaths(boolean archive, @TempDir Path temporaryDirectory)
+        throws Exception {
+        String resource = "features/common/users/BeftaCaseworkerCaa.td.json";
+        byte[] fixture = MAPPER.writeValueAsBytes(Map.of("username", "cleanup@example.test",
+            "password", "[[$CCD_BEFTA_CASEWORKER_CAA_PWD]]"));
+        Path location = temporaryDirectory.resolve("Jenkins workspace #1%" + (archive ? ".jar" : ""));
+        if (archive) {
+            try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(location))) {
+                jar.putNextEntry(new JarEntry(resource));
+                jar.write(fixture);
+                jar.closeEntry();
+            }
+        } else {
+            Path file = location.resolve(resource);
+            Files.createDirectories(file.getParent());
+            Files.write(file, fixture);
+        }
+        create("/case-types/test/cases", FIRST, 201);
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{location.toUri().toURL()}, null)) {
+            Thread.currentThread().setContextClassLoader(loader);
+            RoleAssignmentCleanup.finish(adapter);
+            verify(adapter).authenticate(
+                argThat(user -> "cleanup@example.test".equals(user.getUsername())
+                    && "test-password".equals(user.getPassword())),
+                eq(UserTokenProviderConfig.DEFAULT_INSTANCE.getClientId()));
+            assertFalse(roles.containsKey(FIRST));
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+        }
+    }
+
+    @Test
+    void identifiesFixtureLoadingFailure(@TempDir Path emptyClasspath) throws Exception {
+        create("/case-types/test/cases", FIRST, 201);
+        ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{emptyClasspath.toUri().toURL()}, null)) {
+            Thread.currentThread().setContextClassLoader(loader);
+            assertAuthenticationFailure("load CAA user fixture (IllegalArgumentException)");
+            verifyNoInteractions(adapter);
+        } finally {
+            Thread.currentThread().setContextClassLoader(previous);
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "[[$CCD_BEFTA_CASEWORKER_CAA_PWD]]"})
+    void identifiesMissingOrUnresolvedCleanupPassword(String password) {
+        create("/case-types/test/cases", FIRST, 201);
+        environment.when(() -> EnvironmentVariableUtils.resolvePossibleVariable(anyString())).thenReturn(password);
+        assertAuthenticationFailure("resolve CCD_BEFTA_CASEWORKER_CAA_PWD (IllegalArgumentException)");
+        verifyNoInteractions(adapter);
+    }
+
+    @Test
+    void identifiesIdamFailureWithoutExposingCredentials() throws Exception {
+        create("/case-types/test/cases", FIRST, 201);
+        doThrow(new ExecutionException(new IllegalStateException("test-password cleanup-user")))
+            .when(adapter).authenticate(any(), anyString());
+        assertAuthenticationFailure("authenticate CAA user with IDAM (IllegalStateException)");
+    }
+
+    @Test
+    void identifiesS2sFailureWithoutExposingTokens() {
+        create("/case-types/test/cases", FIRST, 201);
+        when(adapter.getNewS2SToken("aac_manage_case_assignment"))
+            .thenThrow(new IllegalStateException("test-password cleanup-user cleanup-service"));
+        assertAuthenticationFailure("generate aac_manage_case_assignment S2S token (IllegalStateException)");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void identifiesMissingIdamToken(String token) throws Exception {
+        create("/case-types/test/cases", FIRST, 201);
+        doAnswer(call -> {
+            ((UserData) call.getArgument(0)).setAccessToken(token);
+            return null;
+        }).when(adapter).authenticate(any(), anyString());
+        assertAuthenticationFailure("authenticate CAA user with IDAM (IllegalArgumentException)");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void identifiesMissingS2sToken(String token) {
+        create("/case-types/test/cases", FIRST, 201);
+        when(adapter.getNewS2SToken("aac_manage_case_assignment")).thenReturn(token);
+        assertAuthenticationFailure("generate aac_manage_case_assignment S2S token (IllegalArgumentException)");
+    }
+
     @Test
     void cleansAssignmentsWhenGatewayRejectsCleartextHttp2Upgrades() {
         rejectHttp2Upgrade = true;
@@ -431,6 +538,16 @@ class RoleAssignmentCleanupTest {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    private void assertAuthenticationFailure(String detail) {
+        FunctionalTestException failure = assertThrows(FunctionalTestException.class,
+            () -> RoleAssignmentCleanup.finish(adapter));
+        assertEquals("Could not authenticate role assignment cleanup: failed to " + detail, failure.getMessage());
+        assertNull(failure.getCause());
+        assertTrue(searches.isEmpty());
+        assertTrue(deletions.isEmpty());
+        assertTrue(roles.containsKey(FIRST));
     }
 
     private static MockedStatic<EnvironmentVariableUtils> fakeEnvironment() {

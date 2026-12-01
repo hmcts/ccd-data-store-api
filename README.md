@@ -135,6 +135,8 @@ If cleanup still fails, the scenario fails. Run its offline regression tests wit
 `./gradlew roleAssignmentCleanupTest`. Gradle also runs them as part of `check`.
 The Jenkins console logs each cleanup URL, JSON request body, response status and response body under
 `Role assignment cleanup request` and `Role assignment cleanup response`. Authentication headers are excluded.
+Authentication failures identify the failing step (fixture loading, password resolution, IDAM or S2S) and exception type.
+Underlying authentication exception messages are excluded because they may contain credentials or tokens.
 
 #### To Run the Functional Tests (FT)
 
