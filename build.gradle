@@ -972,12 +972,21 @@ pact {
 
 task runAndPublishConsumerPactTests {
     group = 'verification'
-    description = 'Runs consumer pact tests and publishes contracts to the Pact Broker'
+    description = 'Runs consumer pact tests and publishes contracts to the Pact Broker on master only'
     dependsOn runConsumerPactTests, pactPublish
 }
 
+def isMasterBranch = {
+    def branch = System.getenv('BRANCH_NAME') ?: System.getenv('CHANGE_BRANCH') ?: ''
+    return branch == 'master' || 'git rev-parse --abbrev-ref HEAD'.execute().text.trim() == 'master'
+}
+
 pactPublish.mustRunAfter runConsumerPactTests
-pactPublish.onlyIf { consumerPactsDirectory.exists() && consumerPactsDirectory.listFiles()?.length > 0 }
+pactPublish.onlyIf {
+    isMasterBranch() &&
+        consumerPactsDirectory.exists() &&
+        consumerPactsDirectory.listFiles()?.length > 0
+}
 check.dependsOn runConsumerPactTests
 
 task runProviderPactVerification(type:Test) {
