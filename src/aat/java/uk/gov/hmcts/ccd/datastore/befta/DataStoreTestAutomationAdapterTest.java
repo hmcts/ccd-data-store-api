@@ -21,8 +21,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -36,9 +36,9 @@ class DataStoreTestAutomationAdapterTest {
         BackEndFunctionalTestScenarioContext context = contextWithTag("S-123.2");
         String value = (String) adapter.calculateCustomValue(context, "UniqueString");
 
-        assertEquals("S-123.2" + UUID.fromString(value.substring("S-123.2".length())), value);
-        assertEquals(value, adapter.calculateCustomValue(context, "UniqueString"));
-        assertEquals(value, new DataStoreTestAutomationAdapter().calculateCustomValue(context, "UniqueString"));
+        assertThat(value).isEqualTo("S-123.2" + UUID.fromString(value.substring("S-123.2".length())));
+        assertThat(adapter.calculateCustomValue(context, "UniqueString")).isEqualTo(value);
+        assertThat(new DataStoreTestAutomationAdapter().calculateCustomValue(context, "UniqueString")).isEqualTo(value);
     }
 
     @Test
@@ -53,9 +53,9 @@ class DataStoreTestAutomationAdapterTest {
 
         Object value = adapter.calculateCustomValue(grandchild, "UniqueString");
 
-        assertEquals(value, adapter.calculateCustomValue(root, "UniqueString"));
-        assertEquals(value, adapter.calculateCustomValue(child, "UniqueString"));
-        assertEquals(value, adapter.calculateCustomValue(sibling, "UniqueString"));
+        assertThat(adapter.calculateCustomValue(root, "UniqueString")).isEqualTo(value);
+        assertThat(adapter.calculateCustomValue(child, "UniqueString")).isEqualTo(value);
+        assertThat(adapter.calculateCustomValue(sibling, "UniqueString")).isEqualTo(value);
     }
 
     @Test
@@ -76,12 +76,12 @@ class DataStoreTestAutomationAdapterTest {
             }
             Object firstValue = results.get(0).get(10, TimeUnit.SECONDS);
             Object secondValue = results.get(1).get(10, TimeUnit.SECONDS);
-            assertNotEquals(firstValue, secondValue);
+            assertThat(firstValue).isNotEqualTo(secondValue);
             for (int i = 0; i < workers; i++) {
-                assertEquals(i % 2 == 0 ? firstValue : secondValue, results.get(i).get(10, TimeUnit.SECONDS));
+                assertThat(results.get(i).get(10, TimeUnit.SECONDS)).isEqualTo(i % 2 == 0 ? firstValue : secondValue);
             }
-            assertEquals(firstValue, adapter.calculateCustomValue(first, "UniqueString"));
-            assertEquals(secondValue, adapter.calculateCustomValue(second, "UniqueString"));
+            assertThat(adapter.calculateCustomValue(first, "UniqueString")).isEqualTo(firstValue);
+            assertThat(adapter.calculateCustomValue(second, "UniqueString")).isEqualTo(secondValue);
         } finally {
             executor.shutdownNow();
         }
@@ -162,10 +162,10 @@ class DataStoreTestAutomationAdapterTest {
         when(testData.getActualResponse()).thenReturn(response);
         when(response.getBody()).thenReturn(Map.of("id", 1234567890123456L));
 
-        assertEquals(1234567890123456L,
-            adapter.calculateCustomValue(context, "registerDateCaseClosedReference"));
-        assertEquals(List.of(1234567890123456L),
-            DateCaseClosedCleanupContext.currentScenario().getCaseReferences());
+        assertThat(adapter.calculateCustomValue(context, "registerDateCaseClosedReference"))
+            .isEqualTo(1234567890123456L);
+        assertThat(DateCaseClosedCleanupContext.currentScenario().getCaseReferences())
+            .containsExactly(1234567890123456L);
         DateCaseClosedCleanupContext.clear();
     }
 

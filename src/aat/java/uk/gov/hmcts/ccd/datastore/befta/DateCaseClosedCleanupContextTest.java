@@ -5,9 +5,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DateCaseClosedCleanupContextTest {
 
@@ -23,14 +22,14 @@ class DateCaseClosedCleanupContextTest {
         DateCaseClosedCleanupContext.registerCaseReference("1234567890123456");
         DateCaseClosedCleanupContext.registerCaseReference(1234567890123456L);
 
-        assertEquals(List.of(1234567890123456L),
-            DateCaseClosedCleanupContext.currentScenario().getCaseReferences());
+        assertThat(DateCaseClosedCleanupContext.currentScenario().getCaseReferences())
+            .isEqualTo(List.of(1234567890123456L));
     }
 
     @Test
     void rejectsRegistrationWhenThereIsNoActiveScenario() {
-        assertThrows(IllegalStateException.class,
-            () -> DateCaseClosedCleanupContext.registerCaseReference(1234567890123456L));
+        assertThatThrownBy(() -> DateCaseClosedCleanupContext.registerCaseReference(1234567890123456L))
+            .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -40,6 +39,6 @@ class DateCaseClosedCleanupContextTest {
 
         DateCaseClosedCleanupContext.clear();
 
-        assertNull(DateCaseClosedCleanupContext.currentScenario());
+        assertThat(DateCaseClosedCleanupContext.currentScenario()).isNull();
     }
 }

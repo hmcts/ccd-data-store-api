@@ -1,5 +1,6 @@
 package uk.gov.hmcts.ccd.v2.external.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -132,11 +133,11 @@ class TestingSupportControllerTest {
 
     @Test
     void shouldDeleteDateCaseClosedRecordByCaseReference() {
-        Long caseReference = 1234567890123456L;
+        final Long caseReference = 1234567890123456L;
 
         ResponseEntity<Void> response = testingSupportController.dateCaseClosedDeleteByCaseReference(caseReference);
 
-        assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         verify(dateCaseClosedRepository).deleteByCcdCaseNumber(caseReference);
     }
 }
