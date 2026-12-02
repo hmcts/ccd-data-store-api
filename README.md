@@ -136,6 +136,19 @@ If cleanup still fails, the scenario fails. Run its offline regression tests wit
 `./gradlew roleAssignmentCleanupTest`. Gradle also runs them as part of `check`.
 The Jenkins console logs each cleanup URL, JSON request body, response status and response body under
 `Role assignment cleanup request` and `Role assignment cleanup response`. Authentication headers are excluded.
+Authentication failures identify the failing step (fixture loading, password resolution, IDAM or S2S) and exception type.
+Underlying authentication exception messages are excluded because they may contain credentials or tokens.
+
+Scenarios and teardown share an in-process authentication cache. Tokens are reused for at most nine minutes,
+or until one minute before JWT expiry when available. Nine minutes is also the fallback for opaque tokens,
+based on an assumed ten-minute token lifetime. Transient authentication failures (HTTP 429, 500, 502, 503, 504
+and connection failures) receive up to four attempts within a sixty-second retry budget. Retries honour
+`Retry-After` where supplied, otherwise using delays of two, four and eight seconds with small jitter.
+An exhausted HTTP 429 retry retains its cooldown, so teardown reports the failure without immediately
+starting another burst of token requests. Authentication can resume after that cooldown.
+Both Jenkins pipelines disable BEFTA's outer authentication retries to avoid nested retry loops.
+High-level data setup runs separately with BEFTA's default adapter and retains its existing cache behaviour.
+The retry budget does not cancel an HTTP call already in flight; that call uses Feign's network timeouts.
 
 #### To Run the Functional Tests (FT)
 
