@@ -253,11 +253,12 @@ task aatTest(type: Test) {
 }
 
 task roleAssignmentCleanupTest(type: Test) {
-    description = "Runs offline BEFTA role assignment cleanup regression tests"
+    description = "Runs offline BEFTA authentication and role assignment cleanup regression tests"
     group = "Verification"
     testClassesDirs = sourceSets.aat.output.classesDirs
     classpath = sourceSets.aat.runtimeClasspath
     include 'uk/gov/hmcts/ccd/datastore/befta/RoleAssignmentCleanupTest.class'
+    include 'uk/gov/hmcts/ccd/datastore/befta/CachedUserAuthenticationTest.class'
     maxParallelForks = 1
 }
 
