@@ -56,9 +56,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -76,6 +78,7 @@ class RoleAssignmentCleanupTest {
     private final Queue<Integer> deleteStatuses = new ConcurrentLinkedQueue<>();
     private final Queue<Integer> committedDeleteStatuses = new ConcurrentLinkedQueue<>();
     private final AtomicInteger deleteCalls = new AtomicInteger();
+    private final AtomicInteger idamTokenCalls = new AtomicInteger();
     private final AtomicReference<Throwable> serverFailure = new AtomicReference<>();
     private final TestAutomationAdapter adapter = mock(TestAutomationAdapter.class);
     private HttpServer server;
@@ -273,6 +276,34 @@ class RoleAssignmentCleanupTest {
     void emptyScenarioDoesNotAuthenticate() {
         RoleAssignmentCleanup.finish(adapter);
         verifyNoInteractions(adapter);
+    }
+
+    @Test
+    void scenarioAndTeardownShareTheAdaptersAuthenticatedUser() throws Exception {
+        environment.when(() -> EnvironmentVariableUtils.getRequiredVariable("S2S_URL_BASE")).thenReturn(url);
+        environment.when(() -> EnvironmentVariableUtils.getRequiredVariable("IDAM_API_URL_BASE")).thenReturn(url);
+        environment.when(() -> EnvironmentVariableUtils.getRequiredVariable("DEFINITION_STORE_URL_BASE"))
+            .thenReturn(url);
+        UserTokenProviderConfig config = mock(UserTokenProviderConfig.class);
+        when(config.isForOidc()).thenReturn(true);
+        when(config.getClientId()).thenReturn("test-client");
+        when(config.getClientSecret()).thenReturn("test-secret");
+        when(config.getScopeVariables()).thenReturn("profile openid roles");
+        try (MockedStatic<UserTokenProviderConfig> configurations = mockStatic(UserTokenProviderConfig.class)) {
+            configurations.when(() -> UserTokenProviderConfig.of(anyString())).thenReturn(config);
+            DataStoreTestAutomationAdapter realAdapter = spy(new DataStoreTestAutomationAdapter());
+            doReturn("cleanup-service").when(realAdapter).getNewS2SToken("aac_manage_case_assignment");
+            UserData scenarioUser = new UserData("befta.caseworker.caa@gmail.com", "test-password");
+
+            realAdapter.authenticate(scenarioUser, UserTokenProviderConfig.DEFAULT_INSTANCE.getClientId());
+            create("/case-types/test/cases", FIRST, 201);
+            RoleAssignmentCleanup.finish(realAdapter);
+
+            assertEquals("creator", scenarioUser.getId());
+            assertEquals("cleanup-user", scenarioUser.getAccessToken());
+            assertEquals(1, idamTokenCalls.get());
+            assertFalse(roles.containsKey(FIRST));
+        }
     }
 
     @ParameterizedTest
@@ -597,13 +628,26 @@ class RoleAssignmentCleanupTest {
 
     private void handle(HttpExchange exchange) throws IOException {
         try {
+            String path = exchange.getRequestURI().getPath();
+            if ("/o/token".equals(path) || "/o/userinfo".equals(path)) {
+                exchange.getRequestBody().readAllBytes();
+                boolean token = "/o/token".equals(path);
+                if (token) {
+                    idamTokenCalls.incrementAndGet();
+                }
+                byte[] reply = MAPPER.writeValueAsBytes(token
+                    ? Map.of("access_token", "cleanup-user") : Map.of("uid", "creator"));
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, reply.length);
+                exchange.getResponseBody().write(reply);
+                return;
+            }
             if (rejectHttp2Upgrade && (exchange.getRequestHeaders().containsKey("Upgrade")
                 || exchange.getRequestHeaders().containsKey("HTTP2-Settings"))) {
                 exchange.sendResponseHeaders(403, -1);
                 return;
             }
             JsonNode body = MAPPER.readTree(exchange.getRequestBody());
-            String path = exchange.getRequestURI().getPath();
             int status = "status=400".equals(exchange.getRequestURI().getQuery()) ? 400 : 201;
             Object response = Map.of();
             String rawResponse = null;
