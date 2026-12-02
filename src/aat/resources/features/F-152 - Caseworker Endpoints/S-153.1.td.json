@@ -1,0 +1,47 @@
+{
+  "_guid_": "S-153.1",
+  "title": "get events for a caseworker case",
+  "productName": "CCD Data Store",
+  "operationName": "Get events for a caseworker case",
+  "method": "GET",
+  "uri": "/caseworkers/{uid}/jurisdictions/{jid}/case-types/{ctid}/cases/{cid}/events",
+  "user": { "_extends_": "Common_User_For_Request" },
+  "specs": [ "an active profile in CCD" ],
+  "request": {
+    "_extends_": "Common_Request",
+    "pathVariables": {
+      "uid": "[[DEFAULT_AUTO_VALUE]]",
+      "jid": "AUTOTEST1",
+      "ctid": "AAT_AUTH_15",
+      "cid": "${[scenarioContext][childContexts][Standard_Full_Case_Creation_Data][testData][actualResponse][body][id]}"
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "body": {
+      "arrayInMap": [
+        {
+          "id": "CREATE",
+          "summary": "",
+          "description": "",
+          "user_id": "${[scenarioContext][childContexts][Standard_Full_Case_Creation_Data][testData][users][invokingUser][id]}",
+          "user_last_name": "[[ANY_STRING_NOT_NULLABLE]]",
+          "user_first_name": "[[ANY_STRING_NOT_NULLABLE]]",
+          "event_name": "Create a new case",
+          "created_date": "[[ANY_TIMESTAMP_NOT_NULLABLE]]",
+          "case_type_id": "AAT_AUTH_15",
+          "case_type_version": "[[ANY_INTEGER_NOT_NULLABLE]]",
+          "state_id": "TODO",
+          "state_name": "To do",
+          "data": null,
+          "data_classification": null,
+          "security_classification": "PUBLIC",
+          "significant_item": null,
+          "proxied_by": null,
+          "proxied_by_last_name": null,
+          "proxied_by_first_name": null
+        }
+      ]
+    }
+  }
+}
