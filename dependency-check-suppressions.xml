@@ -13,7 +13,7 @@
       CVE-2026-54285 affects the JavaScript package @opentelemetry/core before 2.8.0.
       These are OpenTelemetry Java API artifacts and do not contain the affected JavaScript code.
       </notes>
-    <packageUrl regex="true">^pkg:maven/io\.opentelemetry/opentelemetry-.*@1\.66\.0$</packageUrl>
+    <packageUrl regex="true">^pkg:maven/io\.opentelemetry/opentelemetry-.*@1\.68\.0$</packageUrl>
     <cve>CVE-2026-54285</cve>
   </suppress>
   <suppress>
