@@ -2,12 +2,11 @@ package uk.gov.hmcts.ccd.endpoint.ui;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
@@ -32,6 +31,7 @@ import uk.gov.hmcts.ccd.domain.model.aggregated.CaseViewTab;
 import uk.gov.hmcts.ccd.domain.model.aggregated.CaseViewType;
 import uk.gov.hmcts.ccd.domain.model.aggregated.JurisdictionDisplayProperties;
 import uk.gov.hmcts.ccd.domain.model.aggregated.ProfileCaseState;
+import uk.gov.hmcts.ccd.domain.model.callbacks.SignificantItem;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
@@ -75,7 +75,6 @@ import static uk.gov.hmcts.ccd.v2.DCPTestHelper.DATE_TIME_FIELD;
 import static uk.gov.hmcts.ccd.v2.DCPTestHelper.arrayOf;
 import static uk.gov.hmcts.ccd.v2.DCPTestHelper.mapOf;
 
-@ExtendWith(MockitoExtension.class)
 public class QueryEndpointIT extends WireMockBaseTest {
     private static final String GET_CASES = "/aggregated/caseworkers/0/jurisdictions/PROBATE/case-types/"
         + "TestAddressBookCase/cases";
@@ -986,7 +985,7 @@ public class QueryEndpointIT extends WireMockBaseTest {
 
         final CaseViewActionableEvent[] actionableEvents = caseView.getActionableEvents();
         assertNotNull("Triggers are null", actionableEvents);
-        assertEquals("Should only get valid triggers", 1, actionableEvents.length);
+        assertEquals("Should only get valid triggers", 2, actionableEvents.length);
 
         // checks Trigger 1 content
         assertEquals("Trigger ID", "HAS_PRE_STATES_EVENT", actionableEvents[0].getId());
@@ -1721,6 +1720,43 @@ public class QueryEndpointIT extends WireMockBaseTest {
         assertEquals("Summary", "The summary 2", event.getSummary());
         assertEquals("Comment", "Some comment 2", event.getComment());
         assertEquals("Timestamp", "2017-05-09T15:31:43", event.getTimestamp().format(DateTimeFormatter.ISO_DATE_TIME));
+    }
+
+    @Test
+    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD,
+        scripts = {"classpath:sql/insert_case_event_history.sql",
+            "classpath:sql/insert_case_event_significant_item.sql"})
+    public void shouldGetCaseHistoryForEventWithSignificantItem() throws Exception {
+
+        List<CaseDetails> resultList = template.query("SELECT * FROM case_data", this::mapCaseData);
+        Assertions.assertEquals(1, resultList.size(), "Incorrect data initiation");
+
+        List<AuditEvent> eventList = template.query("SELECT * FROM case_event", this::mapAuditEvent);
+        Assertions.assertEquals(3, eventList.size(), "Incorrect data initiation");
+
+        MvcResult result = mockMvc.perform(get(String.format(GET_CASE_HISTORY_FOR_EVENT, eventList.get(1).getId()))
+                                               .contentType(JSON_CONTENT_TYPE)
+                                               .header(AUTHORIZATION, "Bearer user1"))
+                                  .andExpect(status().is(200))
+                                  .andReturn();
+
+        final CaseHistoryView caseHistoryView = mapper.readValue(result.getResponse().getContentAsString(),
+                                                                 CaseHistoryView.class);
+        Assertions.assertNotNull(caseHistoryView, "Case View is null");
+        Assertions.assertEquals(Long.valueOf(1504259907353529L), Long.valueOf(caseHistoryView.getCaseId()),
+            "Unexpected Case ID");
+
+        final CaseViewEvent event = caseHistoryView.getEvent();
+        Assertions.assertNotNull(event, "Null event value");
+        Assertions.assertEquals("Goodness", event.getEventId(), "Event ID");
+
+        final SignificantItem significantItem = event.getSignificantItem();
+        Assertions.assertNotNull(significantItem, "Null significant item value");
+        Assertions.assertEquals("DOCUMENT", significantItem.getType(), "Significant item type");
+        Assertions.assertEquals("Significant document", significantItem.getDescription(),
+            "Significant item description");
+        Assertions.assertEquals("http://localhost:10000/documents/05e7cd7e-7041-4d8a-826a-7bb49dfd83d1",
+            significantItem.getUrl(), "Significant item URL");
     }
 
     @Test
