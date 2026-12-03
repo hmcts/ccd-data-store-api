@@ -91,6 +91,11 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
         RoleAssignmentCleanup.finish(BeftaMain.getAdapter());
     }
 
+    @Override
+    public void authenticate(UserData userData, String clientId) throws ExecutionException {
+        userAuthentication.authenticate(userData, clientId);
+    }
+
     @Before("@elasticsearch")
     public void skipElasticSearchTestsIfNotEnabled() {
         if (!ofNullable(System.getenv("ELASTIC_SEARCH_FTA_ENABLED")).map(Boolean::valueOf).orElse(false)) {
