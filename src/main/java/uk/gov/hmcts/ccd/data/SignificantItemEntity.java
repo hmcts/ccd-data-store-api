@@ -22,9 +22,9 @@ public class SignificantItemEntity {
 
     @Id
     @Column(name = "id")
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, 
+    @GeneratedValue(strategy = GenerationType.SEQUENCE,
         generator = "case_event_significant_items_id_seq_generator")
-    @SequenceGenerator(name = "case_event_significant_items_id_seq_generator", 
+    @SequenceGenerator(name = "case_event_significant_items_id_seq_generator",
         sequenceName = "case_event_significant_items_id_seq", allocationSize = 1)
     private Long id;
 
@@ -72,10 +72,6 @@ public class SignificantItemEntity {
 
     public void setUrl(String url) {
         this.url = url;
-    }
-
-    public CaseAuditEventEntity getCaseEvent() {
-        return caseEvent;
     }
 
     public void setCaseEvent(CaseAuditEventEntity caseEvent) {
