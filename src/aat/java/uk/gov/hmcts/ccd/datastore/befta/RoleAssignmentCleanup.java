@@ -12,7 +12,6 @@ import uk.gov.hmcts.befta.TestAutomationAdapter;
 import uk.gov.hmcts.befta.auth.UserTokenProviderConfig;
 import uk.gov.hmcts.befta.data.UserData;
 import uk.gov.hmcts.befta.exception.FunctionalTestException;
-import uk.gov.hmcts.befta.util.BeftaUtils;
 import uk.gov.hmcts.befta.util.EnvironmentVariableUtils;
 import uk.gov.hmcts.befta.util.JsonUtils;
 
@@ -195,12 +194,7 @@ final class RoleAssignmentCleanup {
     }
 
     private void cleanUp(TestAutomationAdapter adapter) {
-        Map<String, String> headers;
-        try {
-            headers = authenticate(adapter);
-        } catch (IOException | ExecutionException | RuntimeException e) {
-            throw new FunctionalTestException("Could not authenticate role assignment cleanup");
-        }
+        Map<String, String> headers = authenticate(adapter);
         List<String> failures = new ArrayList<>();
         for (String caseReference : caseReferences) {
             try {
@@ -311,22 +305,35 @@ final class RoleAssignmentCleanup {
         return response;
     }
 
-    private static Map<String, String> authenticate(TestAutomationAdapter adapter)
-        throws IOException, ExecutionException {
-        JsonNode fixture = JsonUtils.readObjectFromJsonFile(BeftaUtils.getFileFromResource(
-            "features/common/users/BeftaCaseworkerCaa.td.json").getPath(), JsonNode.class);
-        String password = EnvironmentVariableUtils.resolvePossibleVariable(fixture.path("password").asText());
-        if (password == null || password.isBlank() || password.contains("[[$")) {
-            throw new IllegalArgumentException();
+    private static Map<String, String> authenticate(TestAutomationAdapter adapter) {
+        String step = "load CAA user fixture";
+        try {
+            JsonNode fixture = JsonUtils.readObjectFromJsonResource(
+                "features/common/users/BeftaCaseworkerCaa.td.json", JsonNode.class);
+            step = "resolve CCD_BEFTA_CASEWORKER_CAA_PWD";
+            String password = EnvironmentVariableUtils.resolvePossibleVariable(fixture.path("password").asText());
+            if (password == null || password.isBlank() || password.contains("[[$")) {
+                throw new IllegalArgumentException();
+            }
+            UserData user = new UserData(fixture.path("username").asText(), password);
+            step = "authenticate CAA user with IDAM";
+            adapter.authenticate(user, UserTokenProviderConfig.DEFAULT_INSTANCE.getClientId());
+            String token = user.getAccessToken();
+            if (token == null || token.isBlank()) {
+                throw new IllegalArgumentException();
+            }
+            step = "generate aac_manage_case_assignment S2S token";
+            String serviceToken = adapter.getNewS2SToken("aac_manage_case_assignment");
+            if (serviceToken == null || serviceToken.isBlank()) {
+                throw new IllegalArgumentException();
+            }
+            return Map.of("Authorization", "Bearer " + token, "ServiceAuthorization", serviceToken);
+        } catch (IOException | ExecutionException | RuntimeException e) {
+            Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
+            // Authentication exceptions can contain credentials or tokens; report only the step and exception type.
+            throw new FunctionalTestException("Could not authenticate role assignment cleanup: failed to " + step
+                + " (" + cause.getClass().getSimpleName() + ")");
         }
-        UserData user = new UserData(fixture.path("username").asText(), password);
-        adapter.authenticate(user, UserTokenProviderConfig.DEFAULT_INSTANCE.getClientId());
-        String token = user.getAccessToken();
-        String serviceToken = adapter.getNewS2SToken("aac_manage_case_assignment");
-        if (token == null || token.isBlank() || serviceToken == null || serviceToken.isBlank()) {
-            throw new IllegalArgumentException();
-        }
-        return Map.of("Authorization", "Bearer " + token, "ServiceAuthorization", serviceToken);
     }
 
     private static int port(URI uri) {
