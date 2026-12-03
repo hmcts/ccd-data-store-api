@@ -7,6 +7,7 @@ import org.junit.AssumptionViolatedException;
 import uk.gov.hmcts.befta.BeftaMain;
 import uk.gov.hmcts.befta.BeftaTestDataLoader;
 import uk.gov.hmcts.befta.DefaultTestAutomationAdapter;
+import uk.gov.hmcts.befta.data.UserData;
 import uk.gov.hmcts.befta.dse.ccd.DataLoaderToDefinitionStore;
 import uk.gov.hmcts.befta.exception.FunctionalTestException;
 import uk.gov.hmcts.befta.player.BackEndFunctionalTestScenarioContext;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 
 import static java.util.Optional.ofNullable;
 import static uk.gov.hmcts.ccd.datastore.util.CaseIdHelper.hypheniseACaseId;
@@ -28,6 +30,7 @@ import static uk.gov.hmcts.ccd.datastore.util.CaseIdHelper.hypheniseACaseId;
 public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter {
 
     private static Map<String, String> uniqueStringsPerTestData = new ConcurrentHashMap<>();
+    private final CachedUserAuthentication userAuthentication = new CachedUserAuthentication();
 
     static {
         RoleAssignmentCleanup.install();
@@ -41,6 +44,11 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
     @After(order = Integer.MAX_VALUE)
     public void cleanUpRoleAssignments() {
         RoleAssignmentCleanup.finish(BeftaMain.getAdapter());
+    }
+
+    @Override
+    public void authenticate(UserData userData, String clientId) throws ExecutionException {
+        userAuthentication.authenticate(userData, clientId);
     }
 
     @Before("@elasticsearch")
