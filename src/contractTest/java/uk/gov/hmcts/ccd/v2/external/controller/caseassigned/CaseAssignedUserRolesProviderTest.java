@@ -73,7 +73,6 @@ public class CaseAssignedUserRolesProviderTest extends WireMockBaseContractTest 
 
     @BeforeEach
     void before(PactVerificationContext context) {
-        System.getProperties().setProperty("pact.verifier.publishResults", "true");
         MockMvcTestTarget testTarget = new MockMvcTestTarget();
         testTarget.setControllers(
             caseAssignedUserRolesController);
