@@ -1,7 +1,7 @@
 package uk.gov.hmcts.ccd.data.persistence;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -48,7 +48,7 @@ public class CasePointerRepositoryTest extends WireMockBaseTest {
     @Inject
     private PlatformTransactionManager transactionManager;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         originalCaseDetails = createOriginalCaseDetails();
     }

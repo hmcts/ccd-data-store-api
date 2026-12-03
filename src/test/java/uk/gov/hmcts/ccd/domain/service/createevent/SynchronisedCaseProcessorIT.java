@@ -1,8 +1,8 @@
 package uk.gov.hmcts.ccd.domain.service.createevent;
 
 import com.fasterxml.jackson.databind.node.TextNode;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,7 +38,7 @@ public class SynchronisedCaseProcessorIT extends WireMockBaseTest {
 
     private long initialVersion;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         initialVersion = getCurrentVersion(CASE_REFERENCE);
     }
