@@ -691,6 +691,19 @@
   {
     "LiveFrom" : "01/01/2017",
     "LiveTo" : "",
+    "ID" : "FT_CaseLinkMigration",
+    "Name" : "FT-Case Link Migration",
+    "Description" : "Isolated case type for case link migration functional tests",
+    "JurisdictionID" : "BEFTA_MASTER",
+    "PrintableDocumentsUrl" : "",
+    "RetriesTimeoutURLPrintEvent" : "",
+    "SecurityClassification" : "Public",
+    "CallbackGetCaseUrl" : "",
+    "RetriesGetCaseUrl" : ""
+  },
+  {
+    "LiveFrom" : "01/01/2017",
+    "LiveTo" : "",
     "ID" : "FT_Decentralisation",
     "Name" : "FT-Decentralisation",
     "Description" : "Minimal case type for decentralisation feature tests",
