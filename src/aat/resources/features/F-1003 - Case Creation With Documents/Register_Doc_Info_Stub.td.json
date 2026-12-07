@@ -5,10 +5,6 @@
     "to register a document info callback stub with the ccd-test-stubs service"
   ],
 
-  "prerequisites": [
-    "UnRegister_All_Doc_Info_Stubs_By_Metadata"
-  ],
-
   "request": {
     "body": {
       "request": {
@@ -16,7 +12,7 @@
         "urlPath": "/document_hash_callback",
         "bodyPatterns": [
           {
-            "contains": "S-1041-payload"
+            "contains": "${[scenarioContext][customValues][UniqueString]}"
           }
         ]
       },
@@ -41,7 +37,7 @@
         ]
       },
       "metadata": {
-        "testId": "S-1041"
+        "scenarioRunId": "${[scenarioContext][customValues][UniqueString]}"
       }
     }
   },
@@ -54,7 +50,7 @@
         "method": "POST",
         "bodyPatterns": [
           {
-            "contains": "S-1041-payload"
+            "contains": "${[scenarioContext][customValues][UniqueString]}"
           }
         ]
       },
@@ -80,7 +76,7 @@
       },
       "uuid": "[[ANY_STRING_NOT_NULLABLE]]",
       "metadata": {
-        "testId": "S-1041"
+        "scenarioRunId": "${[scenarioContext][customValues][UniqueString]}"
       }
     }
   }

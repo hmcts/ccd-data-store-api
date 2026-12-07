@@ -1,0 +1,20 @@
+{
+  "_guid_": "UnRegister_Doc_Info_Stub_By_Metadata",
+  "_extends_": "UnRegister_Dynamic_Stub_By_Metadata",
+  "specs": [
+    "to unregister this run's document info callback stub from the ccd-test-stubs service"
+  ],
+
+  "request": {
+    "body": {
+      "matchesJsonPath": {
+        "expression": "$.scenarioRunId",
+        "equalTo": "${[scenarioContext][customValues][UniqueString]}"
+      }
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "body" : { }
+  }
+}
