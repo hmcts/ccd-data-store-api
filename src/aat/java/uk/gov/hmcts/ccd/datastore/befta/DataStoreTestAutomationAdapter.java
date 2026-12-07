@@ -41,6 +41,8 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
     private static final ReentrantLock GLOBAL_SEARCH_SCENARIO_LOCK = new ReentrantLock();
     private static final ReentrantLock CLOSED_CASES_SCENARIO_LOCK = new ReentrantLock();
 
+    private final CachedUserAuthentication userAuthentication = new CachedUserAuthentication();
+
     @Before("@F-1005 or @F-1006 or @F-1007")
     public void serializeGlobalSearchScenarios() {
         GLOBAL_SEARCH_SCENARIO_LOCK.lock();
@@ -72,8 +74,8 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
     }
 
     @Override
-    public synchronized void authenticate(UserData userData, String clientId) throws ExecutionException {
-        super.authenticate(userData, clientId);
+    public void authenticate(UserData userData, String clientId) throws ExecutionException {
+        userAuthentication.authenticate(userData, clientId);
         DateCaseClosedCleanupContext.setAccessToken(userData.getAccessToken());
     }
 
@@ -89,11 +91,6 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
     @After(order = Integer.MAX_VALUE)
     public void cleanUpRoleAssignments() {
         RoleAssignmentCleanup.finish(BeftaMain.getAdapter());
-    }
-
-    @Override
-    public void authenticate(UserData userData, String clientId) throws ExecutionException {
-        userAuthentication.authenticate(userData, clientId);
     }
 
     @Before("@elasticsearch")
