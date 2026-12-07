@@ -2,6 +2,7 @@ package uk.gov.hmcts.ccd.v2.external.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,6 +29,8 @@ import org.hibernate.query.NativeQuery;
 import org.hibernate.type.BasicTypeReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,15 +38,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import uk.gov.hmcts.ccd.data.caseclosed.DateCaseClosedEntity;
 import uk.gov.hmcts.ccd.data.caseclosed.DateCaseClosedRepository;
-import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
 import uk.gov.hmcts.ccd.data.caselinking.CaseLinkRepository;
+import uk.gov.hmcts.ccd.data.user.UserRepository;
 import uk.gov.hmcts.ccd.domain.model.caselinking.CaseLink;
 import uk.gov.hmcts.ccd.domain.model.caselinking.CaseLinksResource;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.service.caselinking.CaseLinkService;
+import uk.gov.hmcts.ccd.domain.service.getcase.GetCaseOperation;
+import uk.gov.hmcts.ccd.endpoint.exceptions.ForbiddenException;
 
 @ExtendWith(MockitoExtension.class)
 class TestingSupportControllerTest {
+    private static final String BEFTA_MASTER_ROLE = "caseworker-befta_master";
+
     @Mock
     private SessionFactory sessionFactory;
     @Mock
@@ -58,7 +65,9 @@ class TestingSupportControllerTest {
     @Mock
     private DateCaseClosedRepository dateCaseClosedRepository;
     @Mock
-    private CaseDetailsRepository caseDetailsRepository;
+    private GetCaseOperation getCaseOperation;
+    @Mock
+    private UserRepository userRepository;
     @Mock
     private CaseLinkRepository caseLinkRepository;
 
@@ -83,31 +92,59 @@ class TestingSupportControllerTest {
 
     @Test
     void shouldDeleteOutgoingCaseLinksAndReturnInternalCaseDataId() {
-        String caseReference = "4444333322221111";
+        final String caseReference = "4444333322221111";
         CaseDetails caseDetails = new CaseDetails();
         caseDetails.setId("123");
-        when(caseDetailsRepository.findByReference(caseReference)).thenReturn(Optional.of(caseDetails));
+        caseDetails.setJurisdiction("BEFTA_MASTER");
+        caseDetails.setCaseTypeId("FT_CaseLinkMigration");
+        when(userRepository.anyRoleEqualsTo(BEFTA_MASTER_ROLE)).thenReturn(true);
+        when(getCaseOperation.execute(caseReference)).thenReturn(Optional.of(caseDetails));
         when(caseLinkRepository.deleteAllByCaseReference(Long.valueOf(caseReference))).thenReturn(2);
 
         ResponseEntity<Map<String, Long>> response = testingSupportController.deleteCaseLinks(caseReference);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(Map.of("caseDataId", 123L, "deletedLinks", 2L), response.getBody());
-        verify(caseDetailsRepository).findByReference(caseReference);
+        verify(getCaseOperation).execute(caseReference);
         verify(caseLinkRepository).deleteAllByCaseReference(Long.valueOf(caseReference));
-        verifyNoMoreInteractions(caseDetailsRepository, caseLinkRepository);
+        verifyNoMoreInteractions(getCaseOperation, caseLinkRepository);
         verifyNoInteractions(caseLinkService);
     }
 
     @Test
-    void shouldNotDeleteCaseLinksWhenCaseDoesNotExist() {
+    void shouldNotDeleteCaseLinksWhenCaseIsUnavailableToCaller() {
         String caseReference = "4444333322221111";
-        when(caseDetailsRepository.findByReference(caseReference)).thenReturn(Optional.empty());
+        when(userRepository.anyRoleEqualsTo(BEFTA_MASTER_ROLE)).thenReturn(true);
+        when(getCaseOperation.execute(caseReference)).thenReturn(Optional.empty());
 
         ResponseEntity<Map<String, Long>> response = testingSupportController.deleteCaseLinks(caseReference);
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertThat(response.getBody()).isNull();
+        verifyNoInteractions(caseLinkRepository);
+    }
+
+    @Test
+    void shouldRequireBeftaRoleBeforeLookingUpCase() {
+        when(userRepository.anyRoleEqualsTo(BEFTA_MASTER_ROLE)).thenReturn(false);
+
+        assertThrows(ForbiddenException.class, () -> testingSupportController.deleteCaseLinks("4444333322221111"));
+
+        verifyNoInteractions(getCaseOperation, caseLinkRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BEFTA_MASTER, FT_MasterCaseType", "OTHER_JURISDICTION, FT_CaseLinkMigration"})
+    void shouldNotDeleteLinksForCasesOutsideMigrationFixture(String jurisdiction, String caseType) {
+        final String caseReference = "4444333322221111";
+        CaseDetails caseDetails = new CaseDetails();
+        caseDetails.setJurisdiction(jurisdiction);
+        caseDetails.setCaseTypeId(caseType);
+        when(userRepository.anyRoleEqualsTo(BEFTA_MASTER_ROLE)).thenReturn(true);
+        when(getCaseOperation.execute(caseReference)).thenReturn(Optional.of(caseDetails));
+
+        assertEquals(HttpStatus.NOT_FOUND, testingSupportController.deleteCaseLinks(caseReference).getStatusCode());
+
         verifyNoInteractions(caseLinkRepository);
     }
 
