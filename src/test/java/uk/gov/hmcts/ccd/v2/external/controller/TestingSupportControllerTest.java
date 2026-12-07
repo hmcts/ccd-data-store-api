@@ -1,5 +1,6 @@
 package uk.gov.hmcts.ccd.v2.external.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -8,6 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigInteger;
@@ -15,7 +18,9 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.Transaction;
@@ -30,8 +35,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import uk.gov.hmcts.ccd.data.caseclosed.DateCaseClosedEntity;
 import uk.gov.hmcts.ccd.data.caseclosed.DateCaseClosedRepository;
+import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
+import uk.gov.hmcts.ccd.data.caselinking.CaseLinkRepository;
 import uk.gov.hmcts.ccd.domain.model.caselinking.CaseLink;
 import uk.gov.hmcts.ccd.domain.model.caselinking.CaseLinksResource;
+import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.service.caselinking.CaseLinkService;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +57,10 @@ class TestingSupportControllerTest {
     private CaseLinkService caseLinkService;
     @Mock
     private DateCaseClosedRepository dateCaseClosedRepository;
+    @Mock
+    private CaseDetailsRepository caseDetailsRepository;
+    @Mock
+    private CaseLinkRepository caseLinkRepository;
 
     @InjectMocks
     private TestingSupportController testingSupportController;
@@ -67,6 +79,36 @@ class TestingSupportControllerTest {
         // THEN
         assertEquals(expectedCaseLinks, Objects.requireNonNull(actualResponse.getBody()).getCaseLinks());
         verify(caseLinkService, times(1)).findCaseLinks(caseReference);
+    }
+
+    @Test
+    void shouldDeleteOutgoingCaseLinksAndReturnInternalCaseDataId() {
+        String caseReference = "4444333322221111";
+        CaseDetails caseDetails = new CaseDetails();
+        caseDetails.setId("123");
+        when(caseDetailsRepository.findByReference(caseReference)).thenReturn(Optional.of(caseDetails));
+        when(caseLinkRepository.deleteAllByCaseReference(Long.valueOf(caseReference))).thenReturn(2);
+
+        ResponseEntity<Map<String, Long>> response = testingSupportController.deleteCaseLinks(caseReference);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(Map.of("caseDataId", 123L, "deletedLinks", 2L), response.getBody());
+        verify(caseDetailsRepository).findByReference(caseReference);
+        verify(caseLinkRepository).deleteAllByCaseReference(Long.valueOf(caseReference));
+        verifyNoMoreInteractions(caseDetailsRepository, caseLinkRepository);
+        verifyNoInteractions(caseLinkService);
+    }
+
+    @Test
+    void shouldNotDeleteCaseLinksWhenCaseDoesNotExist() {
+        String caseReference = "4444333322221111";
+        when(caseDetailsRepository.findByReference(caseReference)).thenReturn(Optional.empty());
+
+        ResponseEntity<Map<String, Long>> response = testingSupportController.deleteCaseLinks(caseReference);
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertThat(response.getBody()).isNull();
+        verifyNoInteractions(caseLinkRepository);
     }
 
     @Test

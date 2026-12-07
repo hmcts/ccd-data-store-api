@@ -10,6 +10,7 @@ import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.type.BasicTypeReference;
 import org.hibernate.type.StandardBasicTypes;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.ccd.data.caseclosed.DateCaseClosedEntity;
 import uk.gov.hmcts.ccd.data.caseclosed.DateCaseClosedRepository;
+import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
+import uk.gov.hmcts.ccd.data.casedetails.DefaultCaseDetailsRepository;
+import uk.gov.hmcts.ccd.data.caselinking.CaseLinkRepository;
 import uk.gov.hmcts.ccd.domain.model.caselinking.CaseLinksResource;
 import uk.gov.hmcts.ccd.domain.service.caselinking.CaseLinkService;
 import uk.gov.hmcts.ccd.v2.V2;
@@ -35,6 +39,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping(path = "/testing-support")
@@ -48,13 +53,22 @@ public class TestingSupportController {
 
     private final DateCaseClosedRepository dateCaseClosedRepository;
 
+    private final CaseDetailsRepository caseDetailsRepository;
+
+    private final CaseLinkRepository caseLinkRepository;
+
     @Inject
     public TestingSupportController(CaseLinkService caseLinkService,
                                     SessionFactory sessionFactory,
-                                    DateCaseClosedRepository dateCaseClosedRepository) {
+                                    DateCaseClosedRepository dateCaseClosedRepository,
+                                    @Qualifier(DefaultCaseDetailsRepository.QUALIFIER)
+                                        CaseDetailsRepository caseDetailsRepository,
+                                    CaseLinkRepository caseLinkRepository) {
         this.caseLinkService = caseLinkService;
         this.sessionFactory = sessionFactory;
         this.dateCaseClosedRepository = dateCaseClosedRepository;
+        this.caseDetailsRepository = caseDetailsRepository;
+        this.caseLinkRepository = caseLinkRepository;
     }
 
     @GetMapping(
@@ -67,6 +81,20 @@ public class TestingSupportController {
         return ResponseEntity.ok(CaseLinksResource.builder()
                                     .caseLinks(caseLinkService.findCaseLinks(caseReference))
                                     .build());
+    }
+
+    @DeleteMapping(path = "/case-link/{caseReference}", headers = V2.EXPERIMENTAL_HEADER)
+    @Operation(summary = "Remove outgoing case links to prepare a case for migration functional tests")
+    @ApiResponse(responseCode = "200", description = "Case data ID and number of deleted links")
+    @ApiResponse(responseCode = "404", description = "Case not found")
+    public ResponseEntity<Map<String, Long>> deleteCaseLinks(@PathVariable("caseReference") String caseReference) {
+        return caseDetailsRepository.findByReference(caseReference)
+            .map(caseDetails -> {
+                Long caseDataId = Long.valueOf(caseDetails.getId());
+                long deletedLinks = caseLinkRepository.deleteAllByCaseReference(Long.valueOf(caseReference));
+                return ResponseEntity.ok(Map.of("caseDataId", caseDataId, "deletedLinks", deletedLinks));
+            })
+            .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @DeleteMapping(value = "/cleanup-case-type/{changeId}")
