@@ -5,6 +5,7 @@ import io.cucumber.java.After;
 import io.cucumber.java.Before;
 import io.restassured.response.Response;
 import org.junit.AssumptionViolatedException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import uk.gov.hmcts.befta.BeftaMain;
 import uk.gov.hmcts.befta.BeftaTestDataLoader;
 import uk.gov.hmcts.befta.DefaultTestAutomationAdapter;
@@ -27,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
 
 import static io.restassured.RestAssured.given;
 import static java.util.Optional.ofNullable;
@@ -40,6 +42,11 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
 
     private static final ReentrantLock GLOBAL_SEARCH_SCENARIO_LOCK = new ReentrantLock();
     private static final ReentrantLock CLOSED_CASES_SCENARIO_LOCK = new ReentrantLock();
+
+    private static final String CASE_LINK_DEADLOCK_RESPONSE = "(?s)\\A(?=.*\"status\"\\s*:\\s*500\\s*[,}])"
+        + "(?=.*\"exception\"\\s*:\\s*\"" + Pattern.quote(PessimisticLockingFailureException.class.getName()) + "\")"
+        + "(?=.*\"message\"\\s*:\\s*\"" + Pattern.quote("PreparedStatementCallback; SQL [select id from case_data "
+            + "where reference in (?, ?, ?) order by reference for update]; ERROR: deadlock detected") + "\\b)";
 
     private final CachedUserAuthentication userAuthentication = new CachedUserAuthentication();
 
@@ -151,6 +158,9 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
         String readinessPrefix = "caseReferenceForGlobalSearchReadiness_";
         if (key.toString().startsWith(readinessPrefix)) {
             return configureGlobalSearchReadiness(scenarioContext, key.toString().substring(readinessPrefix.length()));
+        }
+        if ("caseReferenceForCaseLinkDeadlockRetry".equals(key)) {
+            return configureCaseLinkDeadlockRetry(scenarioContext);
         }
         if ("UniqueString".equals(key)) {
             BackEndFunctionalTestScenarioContext rootContext = scenarioContext;
@@ -350,6 +360,24 @@ public class DataStoreTestAutomationAdapter extends DefaultTestAutomationAdapter
             .retryListener(Retryable.setRetryListener(true))
             .build());
         return caseReference;
+    }
+
+    private Object configureCaseLinkDeadlockRetry(BackEndFunctionalTestScenarioContext context) {
+        if (!"S-1018.11".equals(context.getTestData().get_guid_())) {
+            throw new FunctionalTestException("Case-link deadlock retry requires the S-1018.11 event submission");
+        }
+
+        // The lock failure rolls back this callback-free event. BEFTA ORs status and body matching.
+        context.setRetryableTag(Retryable.builder()
+            .maxAttempts(2)
+            .delay(1000)
+            .statusCodes(Set.of())
+            .match(List.of(CASE_LINK_DEADLOCK_RESPONSE))
+            .nonRetryableHttpMethods(Set.of())
+            .retryListener(Retryable.setRetryListener(true))
+            .build());
+        return context.getChildContexts().get("F-1018_CreateAnotherCasePreRequisiteCaseworkerBase")
+            .getTestData().getActualResponse().getBody().get("id");
     }
 
     private Map<?, ?> selectValidBuildingLocation(Object locations) {
