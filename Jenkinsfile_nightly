@@ -112,8 +112,11 @@ env.BEFTA_RETRY_MAX_ATTEMPTS = "3"
 env.BEFTA_RETRY_STATUS_CODES = "500,502,503,504"
 env.BEFTA_RETRY_MAX_DELAY = "1000"
 env.BEFTA_RETRY_NON_RETRYABLE_HTTP_METHODS = "POST,PUT"
-// Refresh user tokens throughout long functional runs, including role-assignment teardown.
+// The adapter shares expiry-aware authentication and retries between scenarios and teardown.
+// Preserve the default BEFTA adapter's existing cache behaviour during high-level data setup.
 env.BEFTA_USER_TOKEN_CACHE_TTL_SECONDS = "1"
+// Disable BEFTA's outer retry loop so exhausted requests are not retried in another burst.
+env.BEFTA_USER_AUTHENTICATION_RETRY_MAX_ATTEMPTS = "1"
 
 withNightlyPipeline(type, product, component) {
     enableCveDashboardIngestion()
