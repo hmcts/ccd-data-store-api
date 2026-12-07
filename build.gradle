@@ -42,12 +42,12 @@ ext {
     junit = '5.14.4'
     junitPlatform = '1.14.4'
     jjwt = '0.13.0'
-    appInsightsVersion = '2.6.4'
+    appInsightsVersion = '3.7.8'
     pactProviderVersion = '4.7.5'
     lombokVersion = '1.18.48'
     lombokBindingVersion = '0.2.0'
     mockito = '5.24.0'
-    elasticVersion = '9.5.5'
+    elasticVersion = '9.5.7'
     testContainersVersion = '2.0.5'
     cucumber = '7.34.9'
     beftaFwVersion = '9.2.12'
@@ -253,11 +253,12 @@ task aatTest(type: Test) {
 }
 
 task roleAssignmentCleanupTest(type: Test) {
-    description = "Runs offline BEFTA role assignment cleanup regression tests"
+    description = "Runs offline BEFTA authentication and role assignment cleanup regression tests"
     group = "Verification"
     testClassesDirs = sourceSets.aat.output.classesDirs
     classpath = sourceSets.aat.runtimeClasspath
     include 'uk/gov/hmcts/ccd/datastore/befta/RoleAssignmentCleanupTest.class'
+    include 'uk/gov/hmcts/ccd/datastore/befta/CachedUserAuthenticationTest.class'
     maxParallelForks = 1
 }
 
@@ -306,7 +307,7 @@ dependencies {
     implementation group: 'org.apache.httpcomponents.core5', name: 'httpcore5', version: httpcore5Version // httpclient5
     implementation group: 'org.apache.httpcomponents.core5', name: 'httpcore5-h2', version: httpcore5Version // httpclient5
     implementation group: 'org.apache.commons', name: 'commons-lang3', version: '3.21.0'            // java-property-to-json     // spring-boot-starter-data-jpa
-    implementation group: 'org.hibernate.orm', name: 'hibernate-core', version: '6.6.58.Final'      // spring-boot-starter-data-jpa
+    implementation group: 'org.hibernate.orm', name: 'hibernate-core', version: '6.6.59.Final'      // spring-boot-starter-data-jpa
     implementation group: 'com.googlecode.owasp-java-html-sanitizer', name: 'owasp-java-html-sanitizer', version: '20260313.1' // java-html-sanitizer
 
 
@@ -360,8 +361,9 @@ dependencies {
     implementation group: 'com.auth0', name: 'java-jwt', version: '4.6.2'
     implementation group: 'com.google.guava', name: 'guava', version: '33.7.2-jre'
     implementation group: 'com.github.ben-manes.caffeine', name: 'caffeine', version: '3.3.1'
-    implementation group: 'com.microsoft.azure', name: 'applicationinsights-logging-logback', version: appInsightsVersion
-    implementation group: 'com.microsoft.azure', name: 'applicationinsights-spring-boot-starter', version: appInsightsVersion
+    implementation group: 'com.microsoft.azure', name: 'applicationinsights-logging-logback', version: '2.6.4'
+    implementation group: 'com.microsoft.azure', name: 'applicationinsights-spring-boot-starter', version: '2.6.4'
+    implementation group: 'com.microsoft.azure', name: 'applicationinsights-core', version: appInsightsVersion
     implementation group: 'com.sun.mail', name: 'mailapi', version: '2.0.2'
     implementation group: 'com.vladmihalcea', name: 'hibernate-types-60', version: '2.21.1'
     implementation group: 'commons-validator', name: 'commons-validator', version: '1.11.0'
@@ -387,13 +389,13 @@ dependencies {
 //    implementation "com.fasterxml.jackson.core:jackson-annotations:$jacksonVersion"
 
     implementation group: 'org.flywaydb', name: 'flyway-core', version: '8.5.13'
-    implementation group: 'org.jooq', name: 'jool-java-8', version: '0.9.15'
+    implementation group: 'org.jooq', name: 'jool-java-8', version: '0.9.16'
     implementation group: 'org.mapstruct', name: 'mapstruct', version: '1.6.3'
     implementation group: 'pl.jalokim.propertiestojson', name: 'java-properties-to-json', version: '5.3.0'
 
     annotationProcessor group: 'org.mapstruct', name: 'mapstruct-processor', version: '1.6.3'
     testAnnotationProcessor group: 'org.mapstruct', name: 'mapstruct-processor', version: '1.6.3'
-    runtimeOnly group: 'org.postgresql', name: 'postgresql', version: '42.7.14'
+    runtimeOnly group: 'org.postgresql', name: 'postgresql', version: '42.7.15'
 
     // TEST DEPENDENCIES
     testImplementation libraries.junit5
@@ -527,6 +529,20 @@ task projectVersion {
     description 'Prints the version of this project; used for publishing JAR file'
     doLast {
         print project.version
+    }
+}
+
+task printAuditLogFormatterTag {
+    dependsOn classes
+
+    doLast {
+        def urls = sourceSets.main.runtimeClasspath.files.collect { it.toURI().toURL() } as URL[]
+        def loader = new URLClassLoader(urls, Thread.currentThread().contextClassLoader)
+        try {
+            println loader.loadClass('uk.gov.hmcts.ccd.auditlog.AuditLogFormatter').getField('TAG').get(null)
+        } finally {
+            loader.close()
+        }
     }
 }
 
