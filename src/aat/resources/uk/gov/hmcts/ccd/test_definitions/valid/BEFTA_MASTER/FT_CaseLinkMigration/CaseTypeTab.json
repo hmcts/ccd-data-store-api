@@ -1,0 +1,17 @@
+[
+  {
+    "LiveFrom": "01/01/2017",
+    "LiveTo": "",
+    "CaseTypeID": "FT_CaseLinkMigration",
+    "Channel": "notApplicable",
+    "TabID": "CaseLinkTab",
+    "TabLabel": "Linked Cases",
+    "TabDisplayOrder": 1,
+    "CaseFieldID": "CaseLinkField",
+    "TabFieldDisplayOrder": 1,
+    "FieldShowCondition": "",
+    "TabShowCondition": "",
+    "DisplayContextParameter": "",
+    "DefaultFocus": ""
+  }
+]
