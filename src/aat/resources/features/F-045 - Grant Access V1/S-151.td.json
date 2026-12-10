@@ -15,6 +15,11 @@
 			"cid": "[[DEFAULT_AUTO_VALUE]]"
 		}
 	},
+	"users": {
+		"invokingUser": {
+			"_extends_": "BeftaCaseworkerCaa"
+		}
+	},
 
 	"expectedResponse": {
 		"_extends_": "Common_201_Response",
