@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static uk.gov.hmcts.ccd.domain.types.DocumentValidator.DOCUMENT_URL;
 
@@ -117,7 +118,8 @@ public class DocumentValidatorTest implements IVallidatorTest {
         final ApplicationParams applicationParams = mock(ApplicationParams.class);
         when(applicationParams.getDocumentURLPattern()).thenReturn("https://dm.reform.hmcts.net/documents/[A-Za-z0-9-]+(?:/binary)?");
 
-        dateTimeValidator = new DateTimeValidator();
+        dateTimeValidator = spy(new DateTimeValidator());
+        doReturn(new BaseType(dateTimeFieldTypeDefinition)).when(dateTimeValidator).getType();
 
         validator = new DocumentValidator(
             applicationParams, dateTimeValidator, caseDefinitionRepository);
