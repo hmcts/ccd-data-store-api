@@ -55,7 +55,7 @@ Scenario: must return negative response when request does not provide valid auth
       And the response has all other details as expected.
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-@S-154 @Ignore # legacy invalid-token scenario; S-156 covers authenticated authorization denial
+@S-154 @Ignore # legacy invalid-token scenario; S-054.1 covers authenticated authorization denial
 Scenario: must return negative response when request does not provide an authorized access
 
     Given a user with [an active profile in CCD],
@@ -70,7 +70,7 @@ Scenario: must return negative response when request does not provide an authori
       And the response has all other details as expected.
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-@S-156
+@S-054.1
 Scenario: must return 403 when an authenticated caller lacks access-management authority
 
     Given a user with [an active profile in CCD],
