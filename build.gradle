@@ -43,7 +43,7 @@ ext {
     junit = '5.14.4'
     junitPlatform = '1.14.4'
     jjwt = '0.13.0'
-    appInsightsVersion = '3.7.8'
+    appInsightsVersion = '3.7.10'
     pactProviderVersion = '4.7.5'
     lombokVersion = '1.18.48'
     lombokBindingVersion = '0.2.0'
