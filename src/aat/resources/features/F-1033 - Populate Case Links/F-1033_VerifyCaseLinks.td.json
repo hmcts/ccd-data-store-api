@@ -1,0 +1,31 @@
+{
+  "_guid_": "F-1033_VerifyCaseLinks",
+  "_extends_": "Verify_Case_Links_Base",
+  "title": "Verify migration restored exactly the expected case link",
+  "specs": [
+    "to verify the missing case link has been restored"
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "BeftaMasterCaseworker"
+    }
+  },
+  "request": {
+    "pathVariables": {
+      "cid": "${[scenarioContext][siblingContexts][F-1033_CreateSourceCase][testData][actualResponse][body][id]}"
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "body": {
+      "CaseLinks": [
+        {
+          "CaseReference": "${[scenarioContext][siblingContexts][F-1033_CreateSourceCase][testData][actualResponse][body][id]}",
+          "LinkedCaseReference": "${[scenarioContext][siblingContexts][F-1019_CreateCasePreRequisiteCaseworkerBase][testData][actualResponse][body][id]}",
+          "CaseTypeId": "${[scenarioContext][siblingContexts][F-1019_CreateCasePreRequisiteCaseworkerBase][testData][actualResponse][body][case_type_id]}",
+          "StandardLink": false
+        }
+      ]
+    }
+  }
+}

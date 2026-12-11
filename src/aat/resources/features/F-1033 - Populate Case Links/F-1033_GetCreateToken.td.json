@@ -1,0 +1,17 @@
+{
+  "_guid_": "F-1033_GetCreateToken",
+  "_extends_": "S-1019_GetCreateToken",
+  "title": "Create an event token for the isolated migration case type",
+  "request": {
+    "pathVariables": {
+      "ctid": "FT_CaseLinkMigration"
+    }
+  },
+  "expectedResponse": {
+    "body": {
+      "case_details": {
+        "case_type_id": "FT_CaseLinkMigration"
+      }
+    }
+  }
+}
