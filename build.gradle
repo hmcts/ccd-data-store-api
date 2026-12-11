@@ -40,8 +40,8 @@ ext {
     set('opentelemetryVersion', '1.66.0')
     set('netty.version', '4.1.136.Final')
     set('snakeyaml.version', '2.2')
-    junit = '5.14.4'
-    junitPlatform = '1.14.4'
+    junit = '5.14.5'
+    junitPlatform = '1.14.5'
     jjwt = '0.13.0'
     appInsightsVersion = '3.7.8'
     pactProviderVersion = '4.7.5'
