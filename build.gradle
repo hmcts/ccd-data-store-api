@@ -318,8 +318,8 @@ dependencies {
     implementation platform("tools.jackson:jackson-bom:${jackson3Version}")
     implementation group: 'tools.jackson.core', name: 'jackson-core', version: jackson3Version
     implementation group: 'tools.jackson.core', name: 'jackson-databind', version: jackson3Version
-    implementation group: 'ch.qos.logback', name: 'logback-core', version: '1.6.5'                 // applicationinsights-logging-logback
-    implementation group: 'ch.qos.logback', name: 'logback-classic', version: '1.6.5'              // applicationinsights-logging-logback
+    implementation group: 'ch.qos.logback', name: 'logback-core', version: '1.6.8'                 // applicationinsights-logging-logback
+    implementation group: 'ch.qos.logback', name: 'logback-classic', version: '1.6.8'              // applicationinsights-logging-logback
     implementation group: 'commons-beanutils', name: 'commons-beanutils', version: '1.11.0'         // commons-validator
     implementation group: 'commons-fileupload', name: 'commons-fileupload', version: '1.6.0'        // feign-form-spring
     implementation group: 'commons-io', name: 'commons-io', version: '2.22.0'                       // spring-cloud-starter-openfeign
