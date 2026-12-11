@@ -139,206 +139,92 @@ class CaseAccessOperationTest {
 
         @Captor
         ArgumentCaptor<CaseDetails> caseDetailsCaptor;
-
         @Captor
         ArgumentCaptor<List<String>> caseReferencesCaptor;
-
         @Captor
         ArgumentCaptor<List<String>> userIdsCaptor;
-
         @Captor
         ArgumentCaptor<Set<String>> rolesCaptor;
 
         @Test
-        @DisplayName("should grant access to user")
-        void shouldGrantAccess() {
-
-            // ARRANGE
+        @DisplayName("does not write case-user access when RAS is disabled")
+        void shouldNotGrantThroughCaseUsersWhenRaDisabled() {
             when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(false);
 
-            // ACT
             caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
 
-            // ASSERT
-            assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
-                () -> verify(caseUserRepository).grantAccess(CASE_ID, USER_ID, CREATOR.getRole()),
-                () -> verifyNoInteractions(roleAssignmentService)
-            );
+            verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE);
+            verifyNoInteractions(caseUserRepository, roleAssignmentService);
         }
 
         @Test
-        @DisplayName("RA set to true, should grant access to user, if [CREATOR] not already granted")
-        void shouldGrantAccessForRA_IfNotAlreadyGranted() {
-
-            // ARRANGE
+        @DisplayName("grants [CREATOR] through RAS when access is not already granted")
+        void shouldGrantAccessForRAIfNotAlreadyGranted() {
             when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
-            when(roleAssignmentService.findRoleAssignmentsByCasesAndUsers(any(), any())).thenReturn(new ArrayList<>());
+            when(roleAssignmentService.findRoleAssignmentsByCasesAndUsers(any(), any())).thenReturn(List.of());
 
-            // ACT
             caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
 
-            // ASSERT
-            assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
-                () -> {
-                    verify(roleAssignmentService)
-                        .findRoleAssignmentsByCasesAndUsers(caseReferencesCaptor.capture(), userIdsCaptor.capture());
-                    List<String> caseReferences = caseReferencesCaptor.getValue();
-                    List<String> userIds = userIdsCaptor.getValue();
-
-                    assertAll(
-                        () -> assertEquals(1, caseReferences.size()),
-                        () -> assertEquals(1, userIds.size()),
-                        () -> assertEquals(CASE_REFERENCE.toString(), caseReferences.get(0)),
-                        () -> assertEquals(USER_ID, userIds.get(0))
-                    );
-                },
-                () -> {
-                    verify(roleAssignmentService).createCaseRoleAssignments(
-                        caseDetailsCaptor.capture(),
-                        eq(USER_ID),
-                        rolesCaptor.capture(),
-                        eq(false)
-                    );
-
-                    CaseDetails caseDetails = caseDetailsCaptor.getValue();
-                    assertAll(
-                        () -> assertEquals(CASE_ID.toString(), caseDetails.getId()),
-                        () -> assertEquals(CASE_REFERENCE, caseDetails.getReference())
-                    );
-
-                    Set<String> roles = rolesCaptor.getValue();
-                    assertAll(
-                        () -> assertEquals(1, roles.size()),
-                        () -> assertTrue(roles.contains(CREATOR.getRole()))
-                    );
-                },
-                () -> verify(caseUserRepository).grantAccess(CASE_ID, USER_ID, CREATOR.getRole())
-            );
+            verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE);
+            verify(roleAssignmentService).findRoleAssignmentsByCasesAndUsers(
+                caseReferencesCaptor.capture(), userIdsCaptor.capture());
+            assertEquals(List.of(CASE_REFERENCE.toString()), caseReferencesCaptor.getValue());
+            assertEquals(List.of(USER_ID), userIdsCaptor.getValue());
+            verify(roleAssignmentService).createCaseRoleAssignments(
+                caseDetailsCaptor.capture(), eq(USER_ID), rolesCaptor.capture(), eq(false));
+            assertEquals(CASE_ID.toString(), caseDetailsCaptor.getValue().getId());
+            assertEquals(Set.of(CREATOR.getRole()), rolesCaptor.getValue());
+            verifyNoInteractions(caseUserRepository);
         }
 
         @Test
-        @DisplayName("RA set to true, db sync false, should grant access to user, if [CREATOR] not already granted")
-        void shouldGrantAccessForRAWithoutDbSync_IfNotAlreadyGranted() {
-
-            // ARRANGE
+        @DisplayName("does not write case-user access when RAS is enabled and database sync is disabled")
+        void shouldNotSyncCaseUsersForRA() {
             when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
             when(applicationParams.getEnableCaseUsersDbSync()).thenReturn(false);
-            when(roleAssignmentService.findRoleAssignmentsByCasesAndUsers(any(), any())).thenReturn(new ArrayList<>());
+            when(roleAssignmentService.findRoleAssignmentsByCasesAndUsers(any(), any())).thenReturn(List.of());
 
-            // ACT
             caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
 
-            // ASSERT
-            assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
-                () -> {
-                    verify(roleAssignmentService)
-                        .findRoleAssignmentsByCasesAndUsers(caseReferencesCaptor.capture(), userIdsCaptor.capture());
-                    List<String> caseReferences = caseReferencesCaptor.getValue();
-                    List<String> userIds = userIdsCaptor.getValue();
-
-                    assertAll(
-                        () -> assertEquals(1, caseReferences.size()),
-                        () -> assertEquals(1, userIds.size()),
-                        () -> assertEquals(CASE_REFERENCE.toString(), caseReferences.get(0)),
-                        () -> assertEquals(USER_ID, userIds.get(0))
-                    );
-                },
-                () -> {
-                    verify(roleAssignmentService).createCaseRoleAssignments(
-                        caseDetailsCaptor.capture(),
-                        eq(USER_ID),
-                        rolesCaptor.capture(),
-                        eq(false)
-                    );
-
-                    CaseDetails caseDetails = caseDetailsCaptor.getValue();
-                    assertAll(
-                        () -> assertEquals(CASE_ID.toString(), caseDetails.getId()),
-                        () -> assertEquals(CASE_REFERENCE, caseDetails.getReference())
-                    );
-
-                    Set<String> roles = rolesCaptor.getValue();
-                    assertAll(
-                        () -> assertEquals(1, roles.size()),
-                        () -> assertTrue(roles.contains(CREATOR.getRole()))
-                    );
-                },
-                () -> verifyNoInteractions(caseUserRepository)
-            );
+            verify(roleAssignmentService).createCaseRoleAssignments(
+                any(CaseDetails.class), eq(USER_ID), eq(Set.of(CREATOR.getRole())), eq(false));
+            verifyNoInteractions(caseUserRepository);
         }
 
         @Test
-        @DisplayName("RA set to true, should skip grant access to user, if [CREATOR] already granted")
-        void shouldSkipGrantAccessForRA_IfAlreadyGranted() {
-
-            // ARRANGE
+        @DisplayName("does not create a duplicate [CREATOR] RAS assignment")
+        void shouldSkipGrantIfAlreadyGranted() {
             when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
             when(roleAssignmentService.findRoleAssignmentsByCasesAndUsers(any(), any())).thenReturn(List.of(
                 new CaseAssignedUserRole(CASE_REFERENCE.toString(), USER_ID, CREATOR.getRole())
             ));
 
-            // ACT
             caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
 
-            // ASSERT
-            assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
-                () -> {
-                    verify(roleAssignmentService)
-                        .findRoleAssignmentsByCasesAndUsers(caseReferencesCaptor.capture(), userIdsCaptor.capture());
-
-                    List<String> caseReferences = caseReferencesCaptor.getValue();
-                    List<String> userIds = userIdsCaptor.getValue();
-
-                    assertAll(
-                        () -> assertEquals(1, caseReferences.size()),
-                        () -> assertEquals(1, userIds.size()),
-                        () -> assertEquals(CASE_REFERENCE.toString(), caseReferences.get(0)),
-                        () -> assertEquals(USER_ID, userIds.get(0))
-                    );
-                },
-                () -> verify(roleAssignmentService, never()).createCaseRoleAssignments(
-                    any(CaseDetails.class),
-                    anyString(),
-                    any(),
-                    anyBoolean()
-                ),
-                () -> verify(caseUserRepository).grantAccess(CASE_ID, USER_ID, CREATOR.getRole())
-            );
+            verify(roleAssignmentService).findRoleAssignmentsByCasesAndUsers(any(), any());
+            verify(roleAssignmentService, never()).createCaseRoleAssignments(
+                any(CaseDetails.class), anyString(), any(), anyBoolean());
+            verifyNoInteractions(caseUserRepository);
         }
 
         @Test
-        @DisplayName("should throw not found exception when reference not found")
+        @DisplayName("throws not found when the case reference does not exist")
         void shouldThrowNotFound() {
-            String caseNotFound = CASE_NOT_FOUND.toString();
-
-            assertAll(
-                () -> assertThrows(CaseNotFoundException.class,
-                    () -> caseAccessOperation.grantAccess(JURISDICTION, caseNotFound, USER_ID)),
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_NOT_FOUND),
-                () -> verifyNoInteractions(caseUserRepository),
-                () -> verifyNoInteractions(roleAssignmentService)
-            );
+            assertThrows(CaseNotFoundException.class,
+                () -> caseAccessOperation.grantAccess(JURISDICTION, CASE_NOT_FOUND.toString(), USER_ID));
+            verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_NOT_FOUND);
+            verifyNoInteractions(caseUserRepository, roleAssignmentService);
         }
 
         @Test
-        @DisplayName("should throw not found exception when reference in different jurisdiction")
+        @DisplayName("throws not found when the case is in another jurisdiction")
         void shouldHandleWrongJurisdiction() {
-            String caseReference = CASE_REFERENCE.toString();
-
-            assertAll(
-                () -> assertThrows(CaseNotFoundException.class,
-                    () -> caseAccessOperation.grantAccess(WRONG_JURISDICTION, caseReference, USER_ID)),
-                () -> verify(caseDetailsRepository).findByReference(WRONG_JURISDICTION, CASE_REFERENCE),
-                () -> verifyNoInteractions(caseUserRepository),
-                () -> verifyNoInteractions(roleAssignmentService)
-            );
+            assertThrows(CaseNotFoundException.class,
+                () -> caseAccessOperation.grantAccess(WRONG_JURISDICTION, CASE_REFERENCE.toString(), USER_ID));
+            verify(caseDetailsRepository).findByReference(WRONG_JURISDICTION, CASE_REFERENCE);
+            verifyNoInteractions(caseUserRepository, roleAssignmentService);
         }
     }
-
 
     @Nested()
     @DisplayName("updateUserAccess(reference, caseUser)")
@@ -548,11 +434,7 @@ class CaseAccessOperationTest {
             caseAccessOperation.revokeAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
 
             // ASSERT
-            assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
-                () -> verify(caseUserRepository).revokeAccess(CASE_ID, USER_ID, CREATOR.getRole()),
-                () -> verifyNoInteractions(roleAssignmentService)
-            );
+            verifyNoInteractions(caseDetailsRepository, caseUserRepository, roleAssignmentService);
         }
 
         @Test
@@ -567,7 +449,7 @@ class CaseAccessOperationTest {
 
             // ASSERT
             assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
+                () -> verifyNoInteractions(caseDetailsRepository),
                 () -> {
                     verify(roleAssignmentService).deleteRoleAssignments(deleteRequestsCaptor.capture());
 
@@ -579,8 +461,7 @@ class CaseAccessOperationTest {
                             deleteRequests.get(0)
                         )
                     );
-                },
-                () -> verify(caseUserRepository).revokeAccess(CASE_ID, USER_ID, CREATOR.getRole())
+                }
             );
         }
 
@@ -597,7 +478,7 @@ class CaseAccessOperationTest {
 
             // ASSERT
             assertAll(
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE),
+                () -> verifyNoInteractions(caseDetailsRepository),
                 () -> {
                     verify(roleAssignmentService).deleteRoleAssignments(deleteRequestsCaptor.capture());
 
@@ -615,31 +496,23 @@ class CaseAccessOperationTest {
         }
 
         @Test
-        @DisplayName("should throw not found exception when reference not found")
-        void shouldThrowNotFound() {
+        @DisplayName("does not look up missing cases when RAS is disabled")
+        void shouldIgnoreMissingCaseWhenRaDisabled() {
             String caseNotFound = CASE_NOT_FOUND.toString();
 
-            assertAll(
-                () -> assertThrows(CaseNotFoundException.class,
-                    () -> caseAccessOperation.revokeAccess(JURISDICTION, caseNotFound, USER_ID)),
-                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_NOT_FOUND),
-                () -> verifyNoInteractions(caseUserRepository),
-                () -> verifyNoInteractions(roleAssignmentService)
-            );
+            caseAccessOperation.revokeAccess(JURISDICTION, caseNotFound, USER_ID);
+
+            verifyNoInteractions(caseDetailsRepository, caseUserRepository, roleAssignmentService);
         }
 
         @Test
-        @DisplayName("should throw not found exception when reference in different jurisdiction")
-        void shouldHandleWrongJurisdiction() {
+        @DisplayName("does not look up cases in another jurisdiction when RAS is disabled")
+        void shouldIgnoreWrongJurisdictionWhenRaDisabled() {
             String caseReference = CASE_REFERENCE.toString();
 
-            assertAll(
-                () -> assertThrows(CaseNotFoundException.class,
-                    () -> caseAccessOperation.revokeAccess(WRONG_JURISDICTION, caseReference, USER_ID)),
-                () -> verify(caseDetailsRepository).findByReference(WRONG_JURISDICTION, CASE_REFERENCE),
-                () -> verifyNoInteractions(caseUserRepository),
-                () -> verifyNoInteractions(roleAssignmentService)
-            );
+            caseAccessOperation.revokeAccess(WRONG_JURISDICTION, caseReference, USER_ID);
+
+            verifyNoInteractions(caseDetailsRepository, caseUserRepository, roleAssignmentService);
         }
     }
 

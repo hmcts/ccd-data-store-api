@@ -1,0 +1,35 @@
+{
+	"_guid_": "S-226",
+	"_extends_": "F-046_Base_Request_Data",
+	"title": "must return 403 when an authenticated caller without access-management authority tries to revoke access",
+
+	"specs": [
+		"an active profile in CCD",
+		"testUser - with an active profile in CCD",
+		"contains a valid case id",
+		"has a 403 Forbidden code"
+	],
+
+	"users": {
+		"invokingUser": {
+			"_extends_": "BeftaCaseworker2Solicitor2"
+		}
+	},
+
+	"request": {
+		"pathVariables": {
+			"cid": "${[scenarioContext][siblingContexts][Standard_Full_Case_Creation_Data][testData][actualResponse][body][id]}"
+		}
+	},
+
+	"expectedResponse": {
+		"_extends_": "Common_403_Response",
+		"headers": {
+			"Content-Length": "[[ANYTHING_PRESENT]]",
+			"Content-Encoding": "gzip"
+		},
+		"body": {
+			"message": "Access Denied"
+		}
+	}
+}

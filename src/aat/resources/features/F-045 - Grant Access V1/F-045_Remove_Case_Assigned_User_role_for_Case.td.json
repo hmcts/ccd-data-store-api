@@ -23,10 +23,6 @@
         {
           "case_id": "${[scenarioContext][siblingContexts][F-045_Befta_Jurisdiction2_Full_Case_Creation_Data][testData][actualResponse][body][id]}",
           "user_id": "${[scenarioContext][parentContext][testData][users][testUser][id]}",
-          "case_role": "[CREATOR]"
-        },        {
-          "case_id": "${[scenarioContext][siblingContexts][F-045_Befta_Jurisdiction2_Full_Case_Creation_Data][testData][actualResponse][body][id]}",
-          "user_id": "${[scenarioContext][parentContext][testData][users][testUser][id]}",
           "case_role": "[DEFENDANT]"
         }
 
