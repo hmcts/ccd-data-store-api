@@ -25,6 +25,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,7 +35,9 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 import uk.gov.hmcts.ccd.ApplicationParams;
 import uk.gov.hmcts.ccd.appinsights.AppInsights;
+import uk.gov.hmcts.ccd.customheaders.CustomHeadersFilter;
 import uk.gov.hmcts.ccd.data.SecurityUtils;
+import uk.gov.hmcts.ccd.domain.model.callbacks.AfterSubmitCallbackResponse;
 import uk.gov.hmcts.ccd.domain.model.callbacks.CallbackResponse;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseEventDefinition;
@@ -56,6 +60,7 @@ import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.hmcts.ccd.domain.service.callbacks.CallbackService.CLIENT_CONTEXT;
 
 class CallbackServiceTest {
 
@@ -334,6 +339,34 @@ class CallbackServiceTest {
         assertTrue(httpHeaders.containsKey(customHeaders.get(1)));
         assertEquals(customHeaderValues.get(1), httpHeaders.get(customHeaders.get(1)).get(0));
         assertFalse(httpHeaders.containsKey(customHeaders.get(2)));
+    }
+
+    @Test
+    void shouldReturnAboutToSubmitClientContextWhenSubmittedCallbackOmitsIt() throws Exception {
+        var servletRequest = new MockHttpServletRequest();
+        var servletResponse = new MockHttpServletResponse();
+        var service = new CallbackService(securityUtils, restTemplate, applicationParams, appinsights,
+            servletRequest, objectMapper);
+        var filter = new CustomHeadersFilter(applicationParams);
+        String originalContext = ClientContextUtil.encodeToBase64("{\"user_task\":{\"complete_task\":true}}");
+        String updatedContext = ClientContextUtil.encodeToBase64("{\"user_task\":{\"complete_task\":false}}");
+        servletRequest.addHeader(CLIENT_CONTEXT, originalContext);
+        when(applicationParams.getCallbackPassthruHeaderContexts()).thenReturn(List.of(CLIENT_CONTEXT));
+        when(restTemplate.exchange(eq(URL), eq(HttpMethod.POST), isA(HttpEntity.class), eq(CallbackResponse.class)))
+            .thenReturn(ResponseEntity.ok().header(CLIENT_CONTEXT, updatedContext).body(callbackResponse));
+        when(restTemplate.exchange(eq(URL), eq(HttpMethod.POST), isA(HttpEntity.class),
+            eq(AfterSubmitCallbackResponse.class))).thenReturn(ResponseEntity.ok(new AfterSubmitCallbackResponse()));
+
+        filter.doFilter(servletRequest, servletResponse, (req, res) -> {
+            service.sendSingleRequest(URL, CallbackType.ABOUT_TO_SUBMIT, caseEventDefinition, null, caseDetails, false);
+            service.sendSingleRequest(URL, CallbackType.SUBMITTED, caseEventDefinition, null, caseDetails,
+                AfterSubmitCallbackResponse.class);
+        });
+
+        verify(restTemplate).exchange(eq(URL), eq(HttpMethod.POST), argument.capture(),
+            eq(AfterSubmitCallbackResponse.class));
+        assertEquals(updatedContext, argument.getValue().getHeaders().getFirst(CLIENT_CONTEXT));
+        assertEquals(updatedContext, servletResponse.getHeader(CLIENT_CONTEXT));
     }
 
     @Test

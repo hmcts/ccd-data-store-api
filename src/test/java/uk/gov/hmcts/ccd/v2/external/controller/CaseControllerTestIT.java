@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import org.apache.commons.lang3.StringUtils;
 import org.json.JSONException;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -42,6 +45,7 @@ import uk.gov.hmcts.ccd.domain.model.std.SupplementaryDataUpdateRequest;
 import uk.gov.hmcts.ccd.util.ClientContextUtil;
 import uk.gov.hmcts.ccd.v2.V2;
 import uk.gov.hmcts.ccd.v2.external.resource.CaseResource;
+import uk.gov.hmcts.ccd.v2.external.resource.StartEventResource;
 import uk.gov.hmcts.ccd.v2.external.resource.SupplementaryDataResource;
 import uk.gov.hmcts.reform.idam.client.models.UserInfo;
 
@@ -53,6 +57,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static org.hamcrest.CoreMatchers.is;
@@ -68,6 +73,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.hmcts.ccd.domain.model.std.EventBuilder.anEvent;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseDataContentBuilder.newCaseDataContent;
@@ -215,6 +221,57 @@ class CaseControllerTestIT extends WireMockBaseTest {
         assertThat(captor.getValue().getJurisdiction(), is(JURISDICTION));
         assertThat(captor.getValue().getEventSelected(), is("HAS_PRE_STATES_EVENT"));
         assertThat(captor.getValue().getRequestId(), is(REQUEST_ID_VALUE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
+    void shouldReturnCallbackTaskCompletionFlagWhenSubmittingAnEvent(boolean completeTask) throws Exception {
+        String eventId = "HAS_PRE_STATES_EVENT";
+        String aboutToSubmitPath = "/callback/about-to-submit-task";
+        String submittedPath = "/callback/submitted-task";
+        String context = "{\"user_task\":{\"task_data\":{\"task_id\":\"request-order-task\"},\"complete_task\":%b}}";
+        String originalContext = ClientContextUtil.encodeToBase64(context.formatted(!completeTask));
+        String callbackContext = ClientContextUtil.encodeToBase64(context.formatted(completeTask));
+
+        JsonNode definition = mapper.readTree(TestFixtures.fromFileAsString("__files/test-addressbook-case.json"));
+        ObjectNode event = (ObjectNode) definition.get("events").valueStream()
+            .filter(candidate -> eventId.equals(candidate.path("id").asText()))
+            .findFirst().orElseThrow();
+        event.put("callback_url_about_to_submit_event", hostUrl + aboutToSubmitPath);
+        event.put("callback_url_submitted_event", hostUrl + submittedPath);
+
+        stubFor(WireMock.get(urlMatching("/api/data/case-type/" + CASE_TYPE))
+            .willReturn(okJson(definition.toString())));
+        stubFor(WireMock.post(WireMock.urlEqualTo(aboutToSubmitPath))
+            .withHeader(CUSTOM_CONTEXT, equalTo(originalContext))
+            .willReturn(okJson("{}").withHeader(CUSTOM_CONTEXT, callbackContext)));
+        stubFor(WireMock.post(WireMock.urlEqualTo(submittedPath)).willReturn(okJson("{}")));
+
+        MvcResult startResult = mockMvc.perform(get("/cases/{caseId}/event-triggers/{eventId}",
+                CASE_01_REFERENCE, eventId)
+            .header(EXPERIMENTAL_HEADER, "true")
+            .accept(V2.MediaType.START_EVENT))
+            .andExpect(status().isOk())
+            .andReturn();
+        String token = mapper.readValue(startResult.getResponse().getContentAsString(), StartEventResource.class)
+            .getToken();
+        CaseDataContent submission = newCaseDataContent()
+            .withCaseReference(CASE_01_REFERENCE)
+            .withEvent(anEvent().withEventId(eventId).build())
+            .withToken(token)
+            .build();
+
+        mockMvc.perform(post("/cases/{caseId}/events", CASE_01_REFERENCE)
+                .header(EXPERIMENTAL_HEADER, "true")
+                .header(CUSTOM_CONTEXT, originalContext)
+                .contentType(JSON_CONTENT_TYPE)
+                .content(mapper.writeValueAsString(submission)))
+            .andExpect(status().isCreated())
+            .andExpect(header().string(CUSTOM_CONTEXT, callbackContext));
+
+        verifyWireMock(1, WireMock.postRequestedFor(WireMock.urlEqualTo(submittedPath))
+            .withHeader(CUSTOM_CONTEXT, equalTo(callbackContext)));
     }
 
     @Test
