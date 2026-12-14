@@ -472,23 +472,29 @@ class CaseAccessOperationTest {
         }
 
         @Test
-        @DisplayName("does not look up missing cases when RAS is disabled")
+        @DisplayName("keeps legacy case-user grants in sync without looking up missing cases")
         void shouldIgnoreMissingCaseWhenRaDisabled() {
             String caseNotFound = CASE_NOT_FOUND.toString();
 
             caseAccessOperation.revokeAccess(JURISDICTION, caseNotFound, USER_ID);
 
-            verifyNoInteractions(caseDetailsRepository, caseUserRepository, roleAssignmentService);
+            assertAll(
+                () -> verifyNoInteractions(caseDetailsRepository, roleAssignmentService),
+                () -> verify(caseUserRepository).revokeAccess(CASE_NOT_FOUND, USER_ID, CREATOR.getRole())
+            );
         }
 
         @Test
-        @DisplayName("does not look up cases in another jurisdiction when RAS is disabled")
+        @DisplayName("keeps legacy case-user grants in sync without looking up the jurisdiction")
         void shouldIgnoreWrongJurisdictionWhenRaDisabled() {
             String caseReference = CASE_REFERENCE.toString();
 
             caseAccessOperation.revokeAccess(WRONG_JURISDICTION, caseReference, USER_ID);
 
-            verifyNoInteractions(caseDetailsRepository, caseUserRepository, roleAssignmentService);
+            assertAll(
+                () -> verifyNoInteractions(caseDetailsRepository, roleAssignmentService),
+                () -> verify(caseUserRepository).revokeAccess(CASE_REFERENCE, USER_ID, CREATOR.getRole())
+            );
         }
     }
 
