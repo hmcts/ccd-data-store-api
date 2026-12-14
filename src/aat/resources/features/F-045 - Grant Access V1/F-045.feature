@@ -22,7 +22,7 @@ Scenario: must return 201 if the grant is successful for a user to a valid case 
      Then a positive response is received,
       And the response [has the 201 return code],
       And the response has all other details as expected,
-      And a call [to verify testUser has been granted no case roles for the case] will get the expected response as in [F-045_Verify_Granted_No_Case_Roles_for_Case].
+      And a call [to verify testUser has been granted a case role for the case] will get the expected response as in [F-045_Verify_Granted_Case_Role_for_Case].
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 @S-152

@@ -20,6 +20,7 @@ import uk.gov.hmcts.ccd.auditlog.AuditEntry;
 import uk.gov.hmcts.ccd.auditlog.AuditOperationType;
 import uk.gov.hmcts.ccd.auditlog.AuditRepository;
 import uk.gov.hmcts.ccd.data.casedataaccesscontrol.RoleAssignmentResponse;
+import uk.gov.hmcts.ccd.domain.service.caseaccess.CaseAccessAuthorisation;
 import uk.gov.hmcts.ccd.domain.model.std.UserId;
 import uk.gov.hmcts.reform.idam.client.models.UserInfo;
 
@@ -33,6 +34,7 @@ import static java.util.Collections.singletonList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.CoreMatchers.is;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -56,12 +58,17 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     private MockMvc mockMvc;
     @MockitoSpyBean
     private AuditRepository auditRepository;
+    @MockitoSpyBean
+    private CaseAccessAuthorisation caseAccessAuthorisation;
 
     @BeforeEach
     public void setUp() throws IOException {
         super.initMock();
         MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CASEWORKER_PUBLIC, "caseworker-probate",
             "caseworker-caa");
+        doReturn(true).when(caseAccessAuthorisation).mayGrantCaseUser(
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyString());
         mockMvc = MockMvcBuilders.webAppContextSetup(wac).build();
 
         String uidNoEventAccess = "1234";

@@ -95,13 +95,20 @@ public class CaseAccessOperation {
     @Transactional
     public void revokeAccess(final String jurisdictionId, final String caseReference, final String userId) {
 
-        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+        boolean attributeBasedAccessControlEnabled = applicationParams.getEnableAttributeBasedAccessControl();
+        if (attributeBasedAccessControlEnabled) {
             var deleteRequest = RoleAssignmentsDeleteRequest.builder()
                     .caseId(caseReference)
                     .userId(userId)
                     .roleNames(List.of(CREATOR.getRole()))
                     .build();
             roleAssignmentService.deleteRoleAssignments(List.of(deleteRequest));
+        }
+
+        // Keep the legacy case-users grant in sync while it is still an active
+        // access source, and whenever RAS-backed access is not enabled.
+        if (!attributeBasedAccessControlEnabled || applicationParams.getEnableCaseUsersDbSync()) {
+            caseUserRepository.revokeAccess(Long.valueOf(caseReference), userId, CREATOR.getRole());
         }
     }
 

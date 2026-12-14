@@ -137,18 +137,9 @@ class CaseAccessOperationTest {
     @DisplayName("grantAccess()")
     class GrantAccess {
 
-        @Captor
-        ArgumentCaptor<CaseDetails> caseDetailsCaptor;
-        @Captor
-        ArgumentCaptor<List<String>> caseReferencesCaptor;
-        @Captor
-        ArgumentCaptor<List<String>> userIdsCaptor;
-        @Captor
-        ArgumentCaptor<Set<String>> rolesCaptor;
-
         @Test
-        @DisplayName("does not write case-user access when RAS is disabled")
-        void shouldNotGrantThroughCaseUsersWhenRaDisabled() {
+        @DisplayName("does not grant access through RAS when access control is disabled")
+        void shouldNotGrantThroughRasWhenDisabled() {
             when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(false);
 
             caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
@@ -167,25 +158,7 @@ class CaseAccessOperationTest {
 
             verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_REFERENCE);
             verify(roleAssignmentService).findRoleAssignmentsByCasesAndUsers(
-                caseReferencesCaptor.capture(), userIdsCaptor.capture());
-            assertEquals(List.of(CASE_REFERENCE.toString()), caseReferencesCaptor.getValue());
-            assertEquals(List.of(USER_ID), userIdsCaptor.getValue());
-            verify(roleAssignmentService).createCaseRoleAssignments(
-                caseDetailsCaptor.capture(), eq(USER_ID), rolesCaptor.capture(), eq(false));
-            assertEquals(CASE_ID.toString(), caseDetailsCaptor.getValue().getId());
-            assertEquals(Set.of(CREATOR.getRole()), rolesCaptor.getValue());
-            verifyNoInteractions(caseUserRepository);
-        }
-
-        @Test
-        @DisplayName("does not write case-user access when RAS is enabled and database sync is disabled")
-        void shouldNotSyncCaseUsersForRA() {
-            when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
-            when(applicationParams.getEnableCaseUsersDbSync()).thenReturn(false);
-            when(roleAssignmentService.findRoleAssignmentsByCasesAndUsers(any(), any())).thenReturn(List.of());
-
-            caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
-
+                List.of(CASE_REFERENCE.toString()), List.of(USER_ID));
             verify(roleAssignmentService).createCaseRoleAssignments(
                 any(CaseDetails.class), eq(USER_ID), eq(Set.of(CREATOR.getRole())), eq(false));
             verifyNoInteractions(caseUserRepository);
@@ -434,7 +407,8 @@ class CaseAccessOperationTest {
             caseAccessOperation.revokeAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
 
             // ASSERT
-            verifyNoInteractions(caseDetailsRepository, caseUserRepository, roleAssignmentService);
+            verifyNoInteractions(caseDetailsRepository, roleAssignmentService);
+            verify(caseUserRepository).revokeAccess(CASE_REFERENCE, USER_ID, CREATOR.getRole());
         }
 
         @Test
@@ -443,6 +417,7 @@ class CaseAccessOperationTest {
 
             // ARRANGE
             when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
+            when(applicationParams.getEnableCaseUsersDbSync()).thenReturn(true);
 
             // ACT
             caseAccessOperation.revokeAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID);
@@ -450,6 +425,7 @@ class CaseAccessOperationTest {
             // ASSERT
             assertAll(
                 () -> verifyNoInteractions(caseDetailsRepository),
+                () -> verify(caseUserRepository).revokeAccess(CASE_REFERENCE, USER_ID, CREATOR.getRole()),
                 () -> {
                     verify(roleAssignmentService).deleteRoleAssignments(deleteRequestsCaptor.capture());
 

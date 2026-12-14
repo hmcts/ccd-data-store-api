@@ -11,6 +11,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -109,6 +111,19 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
             .withDetails(exception.getCause());
         return ResponseEntity
             .status(HttpStatus.BAD_REQUEST)
+            .body(error);
+    }
+
+    @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
+    @ResponseBody
+    public ResponseEntity<HttpError> handleAccessDeniedException(final HttpServletRequest request,
+                                                                  final AccessDeniedException exception) {
+        LOG.warn(exception.getMessage(), exception);
+        appInsights.trackException(exception);
+
+        final HttpError<Serializable> error = new HttpError<>(exception, request, HttpStatus.FORBIDDEN);
+        return ResponseEntity
+            .status(HttpStatus.FORBIDDEN)
             .body(error);
     }
 

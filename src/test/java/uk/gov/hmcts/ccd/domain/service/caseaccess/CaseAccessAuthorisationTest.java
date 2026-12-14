@@ -9,8 +9,7 @@ import uk.gov.hmcts.ccd.ApplicationParams;
 import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
 import uk.gov.hmcts.ccd.data.user.UserRepository;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
-import uk.gov.hmcts.ccd.domain.service.cauroles.rolevalidator.CaseAssignedUserRoleValidator;
-import uk.gov.hmcts.ccd.domain.service.common.CaseAccessService;
+import uk.gov.hmcts.ccd.domain.service.getcase.AuthorisedGetCaseOperation;
 
 import java.util.List;
 import java.util.Optional;
@@ -32,9 +31,9 @@ class CaseAccessAuthorisationTest {
     @Mock
     private CaseDetailsRepository caseDetailsRepository;
     @Mock
-    private CaseAccessService caseAccessService;
+    private AuthorisedGetCaseOperation authorisedGetCaseOperation;
     @Mock
-    private CaseAssignedUserRoleValidator targetUserRoleValidator;
+    private CaseUserManagementAuthorisation caseUserManagementAuthorisation;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -45,19 +44,18 @@ class CaseAccessAuthorisationTest {
 
     @BeforeEach
     void setUp() {
-        authorisation = new CaseAccessAuthorisation(caseDetailsRepository, caseAccessService,
-            targetUserRoleValidator, userRepository, applicationParams);
+        authorisation = new CaseAccessAuthorisation(caseDetailsRepository, authorisedGetCaseOperation,
+            caseUserManagementAuthorisation, userRepository, applicationParams);
         when(applicationParams.getCcdAccessControlCrossJurisdictionRoles()).thenReturn(ACCESS_MANAGEMENT_ROLES);
     }
 
     @Test
     void shouldAllowWhenCallerHasAuthorityCanAccessCaseAndCanManageTargetUser() {
-        CaseDetails caseDetails = mock(CaseDetails.class);
         when(userRepository.anyRoleEqualsAnyOf(ACCESS_MANAGEMENT_ROLES)).thenReturn(true);
-        when(targetUserRoleValidator.canAccessUserCaseRoles(List.of(TARGET_USER_ID))).thenReturn(true);
+        when(caseUserManagementAuthorisation.mayManageTarget(List.of(TARGET_USER_ID))).thenReturn(true);
         when(caseDetailsRepository.findByReference(JURISDICTION, Long.valueOf(CASE_REFERENCE)))
-            .thenReturn(Optional.of(caseDetails));
-        when(caseAccessService.canUserAccess(caseDetails)).thenReturn(true);
+            .thenReturn(Optional.of(mock(CaseDetails.class)));
+        when(authorisedGetCaseOperation.execute(CASE_REFERENCE)).thenReturn(Optional.of(mock(CaseDetails.class)));
 
         assertThat(authorisation.mayGrantCaseUser(JURISDICTION, CASE_REFERENCE, TARGET_USER_ID)).isTrue();
     }
@@ -67,28 +65,30 @@ class CaseAccessAuthorisationTest {
         when(userRepository.anyRoleEqualsAnyOf(ACCESS_MANAGEMENT_ROLES)).thenReturn(false);
 
         assertThat(authorisation.mayGrantCaseUser(JURISDICTION, CASE_REFERENCE, TARGET_USER_ID)).isFalse();
-        verify(targetUserRoleValidator, never()).canAccessUserCaseRoles(List.of(TARGET_USER_ID));
+        verify(caseUserManagementAuthorisation, never()).mayManageTarget(List.of(TARGET_USER_ID));
         verify(caseDetailsRepository, never()).findByReference(JURISDICTION, Long.valueOf(CASE_REFERENCE));
+        verify(authorisedGetCaseOperation, never()).execute(CASE_REFERENCE);
     }
 
     @Test
     void shouldDenyWhenCallerCannotManageTargetUser() {
         when(userRepository.anyRoleEqualsAnyOf(ACCESS_MANAGEMENT_ROLES)).thenReturn(true);
-        when(targetUserRoleValidator.canAccessUserCaseRoles(List.of(TARGET_USER_ID))).thenReturn(false);
+        when(caseUserManagementAuthorisation.mayManageTarget(List.of(TARGET_USER_ID))).thenReturn(false);
 
         assertThat(authorisation.mayGrantCaseUser(JURISDICTION, CASE_REFERENCE, TARGET_USER_ID)).isFalse();
         verify(caseDetailsRepository, never()).findByReference(JURISDICTION, Long.valueOf(CASE_REFERENCE));
+        verify(authorisedGetCaseOperation, never()).execute(CASE_REFERENCE);
     }
 
     @Test
     void shouldDenyWhenCallerCannotAccessCase() {
-        CaseDetails caseDetails = mock(CaseDetails.class);
         when(userRepository.anyRoleEqualsAnyOf(ACCESS_MANAGEMENT_ROLES)).thenReturn(true);
-        when(targetUserRoleValidator.canAccessUserCaseRoles(List.of(TARGET_USER_ID))).thenReturn(true);
+        when(caseUserManagementAuthorisation.mayManageTarget(List.of(TARGET_USER_ID))).thenReturn(true);
         when(caseDetailsRepository.findByReference(JURISDICTION, Long.valueOf(CASE_REFERENCE)))
-            .thenReturn(Optional.of(caseDetails));
-        when(caseAccessService.canUserAccess(caseDetails)).thenReturn(false);
+            .thenReturn(Optional.of(mock(CaseDetails.class)));
+        when(authorisedGetCaseOperation.execute(CASE_REFERENCE)).thenReturn(Optional.empty());
 
         assertThat(authorisation.mayGrantCaseUser(JURISDICTION, CASE_REFERENCE, TARGET_USER_ID)).isFalse();
     }
+
 }

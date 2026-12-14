@@ -7,8 +7,7 @@ import uk.gov.hmcts.ccd.data.casedetails.CachedCaseDetailsRepository;
 import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
 import uk.gov.hmcts.ccd.data.user.CachedUserRepository;
 import uk.gov.hmcts.ccd.data.user.UserRepository;
-import uk.gov.hmcts.ccd.domain.service.cauroles.rolevalidator.CaseAssignedUserRoleValidator;
-import uk.gov.hmcts.ccd.domain.service.common.CaseAccessService;
+import uk.gov.hmcts.ccd.domain.service.getcase.AuthorisedGetCaseOperation;
 
 import java.util.List;
 
@@ -16,21 +15,22 @@ import java.util.List;
 public class CaseAccessAuthorisation {
 
     private final CaseDetailsRepository caseDetailsRepository;
-    private final CaseAccessService caseAccessService;
-    private final CaseAssignedUserRoleValidator targetUserRoleValidator;
+    private final AuthorisedGetCaseOperation authorisedGetCaseOperation;
+    private final CaseUserManagementAuthorisation caseUserManagementAuthorisation;
     private final UserRepository userRepository;
     private final ApplicationParams applicationParams;
 
     public CaseAccessAuthorisation(
         @Qualifier(CachedCaseDetailsRepository.QUALIFIER) CaseDetailsRepository caseDetailsRepository,
-        CaseAccessService caseAccessService,
-        @Qualifier("default") CaseAssignedUserRoleValidator targetUserRoleValidator,
+        @Qualifier("authorised")
+        AuthorisedGetCaseOperation authorisedGetCaseOperation,
+        CaseUserManagementAuthorisation caseUserManagementAuthorisation,
         @Qualifier(CachedUserRepository.QUALIFIER) UserRepository userRepository,
         ApplicationParams applicationParams
     ) {
         this.caseDetailsRepository = caseDetailsRepository;
-        this.caseAccessService = caseAccessService;
-        this.targetUserRoleValidator = targetUserRoleValidator;
+        this.authorisedGetCaseOperation = authorisedGetCaseOperation;
+        this.caseUserManagementAuthorisation = caseUserManagementAuthorisation;
         this.userRepository = userRepository;
         this.applicationParams = applicationParams;
     }
@@ -38,13 +38,12 @@ public class CaseAccessAuthorisation {
     public boolean mayGrantCaseUser(String jurisdictionId, String caseReference, String targetUserId) {
         boolean hasAccessManagementAuthority = userRepository.anyRoleEqualsAnyOf(
             applicationParams.getCcdAccessControlCrossJurisdictionRoles());
-        if (!hasAccessManagementAuthority || !targetUserRoleValidator.canAccessUserCaseRoles(
-            List.of(targetUserId))) {
+        if (!hasAccessManagementAuthority
+            || !caseUserManagementAuthorisation.mayManageTarget(List.of(targetUserId))) {
             return false;
         }
 
-        return caseDetailsRepository.findByReference(jurisdictionId, Long.valueOf(caseReference))
-            .map(caseAccessService::canUserAccess)
-            .orElse(false);
+        return caseDetailsRepository.findByReference(jurisdictionId, Long.valueOf(caseReference)).isPresent()
+            && authorisedGetCaseOperation.execute(caseReference).isPresent();
     }
 }
