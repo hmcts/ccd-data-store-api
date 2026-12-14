@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -83,6 +84,7 @@ import static uk.gov.hmcts.ccd.v2.V2.Error.CASE_ID_INVALID;
 import static uk.gov.hmcts.ccd.v2.V2.Error.CASE_NOT_FOUND;
 import static uk.gov.hmcts.ccd.v2.V2.Error.NOT_AUTHORISED_UPDATE_SUPPLEMENTARY_DATA;
 
+@TestPropertySource(properties = "wiremock.reset-mappings-after-each-test=true")
 class CaseControllerTestIT extends WireMockBaseTest {
 
     private static final String CASE_TYPE = "TestAddressBookCase";
@@ -230,9 +232,6 @@ class CaseControllerTestIT extends WireMockBaseTest {
         String eventId = "HAS_PRE_STATES_EVENT";
         String aboutToSubmitPath = "/callback/about-to-submit-task";
         String submittedPath = "/callback/submitted-task";
-        String context = "{\"user_task\":{\"task_data\":{\"task_id\":\"request-order-task\"},\"complete_task\":%b}}";
-        String originalContext = ClientContextUtil.encodeToBase64(context.formatted(!completeTask));
-        String callbackContext = ClientContextUtil.encodeToBase64(context.formatted(completeTask));
 
         JsonNode definition = mapper.readTree(TestFixtures.fromFileAsString("__files/test-addressbook-case.json"));
         ObjectNode event = (ObjectNode) definition.get("events").valueStream()
@@ -243,6 +242,9 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         stubFor(WireMock.get(urlMatching("/api/data/case-type/" + CASE_TYPE))
             .willReturn(okJson(definition.toString())));
+        String context = "{\"user_task\":{\"task_data\":{\"task_id\":\"request-order-task\"},\"complete_task\":%b}}";
+        String originalContext = ClientContextUtil.encodeToBase64(context.formatted(!completeTask));
+        String callbackContext = ClientContextUtil.encodeToBase64(context.formatted(completeTask));
         stubFor(WireMock.post(WireMock.urlEqualTo(aboutToSubmitPath))
             .withHeader(CUSTOM_CONTEXT, equalTo(originalContext))
             .willReturn(okJson("{}").withHeader(CUSTOM_CONTEXT, callbackContext)));

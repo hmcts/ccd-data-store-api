@@ -344,10 +344,6 @@ class CallbackServiceTest {
     @Test
     void shouldReturnAboutToSubmitClientContextWhenSubmittedCallbackOmitsIt() throws Exception {
         var servletRequest = new MockHttpServletRequest();
-        var servletResponse = new MockHttpServletResponse();
-        var service = new CallbackService(securityUtils, restTemplate, applicationParams, appinsights,
-            servletRequest, objectMapper);
-        var filter = new CustomHeadersFilter(applicationParams);
         String originalContext = ClientContextUtil.encodeToBase64("{\"user_task\":{\"complete_task\":true}}");
         String updatedContext = ClientContextUtil.encodeToBase64("{\"user_task\":{\"complete_task\":false}}");
         servletRequest.addHeader(CLIENT_CONTEXT, originalContext);
@@ -357,6 +353,10 @@ class CallbackServiceTest {
         when(restTemplate.exchange(eq(URL), eq(HttpMethod.POST), isA(HttpEntity.class),
             eq(AfterSubmitCallbackResponse.class))).thenReturn(ResponseEntity.ok(new AfterSubmitCallbackResponse()));
 
+        var servletResponse = new MockHttpServletResponse();
+        var service = new CallbackService(securityUtils, restTemplate, applicationParams, appinsights,
+            servletRequest, objectMapper);
+        var filter = new CustomHeadersFilter(applicationParams);
         filter.doFilter(servletRequest, servletResponse, (req, res) -> {
             service.sendSingleRequest(URL, CallbackType.ABOUT_TO_SUBMIT, caseEventDefinition, null, caseDetails, false);
             service.sendSingleRequest(URL, CallbackType.SUBMITTED, caseEventDefinition, null, caseDetails,
