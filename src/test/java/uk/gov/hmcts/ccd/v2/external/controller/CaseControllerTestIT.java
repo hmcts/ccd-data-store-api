@@ -14,9 +14,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -75,8 +76,10 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.hmcts.ccd.domain.model.std.EventBuilder.anEvent;
+import static uk.gov.hmcts.ccd.domain.service.callbacks.CallbackService.CLIENT_CONTEXT;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseDataContentBuilder.newCaseDataContent;
 import static uk.gov.hmcts.ccd.domain.service.getcasedocument.CaseDocumentUtils.UPLOAD_TIMESTAMP;
 import static uk.gov.hmcts.ccd.v2.V2.EXPERIMENTAL_HEADER;
@@ -84,7 +87,10 @@ import static uk.gov.hmcts.ccd.v2.V2.Error.CASE_ID_INVALID;
 import static uk.gov.hmcts.ccd.v2.V2.Error.CASE_NOT_FOUND;
 import static uk.gov.hmcts.ccd.v2.V2.Error.NOT_AUTHORISED_UPDATE_SUPPLEMENTARY_DATA;
 
-@TestPropertySource(properties = "wiremock.reset-mappings-after-each-test=true")
+@TestPropertySource(properties = {
+    "wiremock.reset-mappings-after-each-test=true",
+    "ccd.callback.passthru-header-contexts=" + CLIENT_CONTEXT
+})
 class CaseControllerTestIT extends WireMockBaseTest {
 
     private static final String CASE_TYPE = "TestAddressBookCase";
@@ -99,7 +105,6 @@ class CaseControllerTestIT extends WireMockBaseTest {
     private static final String REQUEST_ID = "request-id";
     private static final String REQUEST_ID_VALUE = "1234567898765432";
     private static final String ROLE_PROBATE_SOLICITOR = "caseworker-probate-solicitor";
-    private static String CUSTOM_CONTEXT = "";
     private static JSONObject responseJsonObject1;
 
     @Inject
@@ -117,7 +122,6 @@ class CaseControllerTestIT extends WireMockBaseTest {
         MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CASEWORKER_PUBLIC);
         mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         mockMvc = MockMvcBuilders.webAppContextSetup(wac).addFilters(customHeadersFilter).build();
-        CUSTOM_CONTEXT = applicationParams.getCallbackPassthruHeaderContexts().get(0);
         responseJsonObject1 = new JSONObject(responseJson1);
     }
 
@@ -226,9 +230,16 @@ class CaseControllerTestIT extends WireMockBaseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @CsvSource({
+        "false, OK, 1, CALLBACK_COMPLETED",
+        "true, OK, 1, CALLBACK_COMPLETED",
+        "true, INTERNAL_SERVER_ERROR, 3, INCOMPLETE_CALLBACK"
+    })
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
-    void shouldReturnCallbackTaskCompletionFlagWhenSubmittingAnEvent(boolean completeTask) throws Exception {
+    void shouldReturnCallbackTaskCompletionFlagWhenSubmittingAnEvent(boolean completeTask,
+                                                                    HttpStatus submittedStatus,
+                                                                    int submittedAttempts,
+                                                                    String callbackStatus) throws Exception {
         String eventId = "HAS_PRE_STATES_EVENT";
         String aboutToSubmitPath = "/callback/about-to-submit-task";
         String submittedPath = "/callback/submitted-task";
@@ -246,9 +257,10 @@ class CaseControllerTestIT extends WireMockBaseTest {
         String originalContext = ClientContextUtil.encodeToBase64(context.formatted(!completeTask));
         String callbackContext = ClientContextUtil.encodeToBase64(context.formatted(completeTask));
         stubFor(WireMock.post(WireMock.urlEqualTo(aboutToSubmitPath))
-            .withHeader(CUSTOM_CONTEXT, equalTo(originalContext))
-            .willReturn(okJson("{}").withHeader(CUSTOM_CONTEXT, callbackContext)));
-        stubFor(WireMock.post(WireMock.urlEqualTo(submittedPath)).willReturn(okJson("{}")));
+            .withHeader(CLIENT_CONTEXT, equalTo(originalContext))
+            .willReturn(okJson("{}").withHeader(CLIENT_CONTEXT, callbackContext)));
+        stubFor(WireMock.post(WireMock.urlEqualTo(submittedPath))
+            .willReturn(okJson("{}").withStatus(submittedStatus.value())));
 
         MvcResult startResult = mockMvc.perform(get("/cases/{caseId}/event-triggers/{eventId}",
                 CASE_01_REFERENCE, eventId)
@@ -266,14 +278,15 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         mockMvc.perform(post("/cases/{caseId}/events", CASE_01_REFERENCE)
                 .header(EXPERIMENTAL_HEADER, "true")
-                .header(CUSTOM_CONTEXT, originalContext)
+                .header(CLIENT_CONTEXT, originalContext)
                 .contentType(JSON_CONTENT_TYPE)
                 .content(mapper.writeValueAsString(submission)))
             .andExpect(status().isCreated())
-            .andExpect(header().string(CUSTOM_CONTEXT, callbackContext));
+            .andExpect(header().string(CLIENT_CONTEXT, callbackContext))
+            .andExpect(jsonPath("$.callback_response_status").value(callbackStatus));
 
-        verifyWireMock(1, WireMock.postRequestedFor(WireMock.urlEqualTo(submittedPath))
-            .withHeader(CUSTOM_CONTEXT, equalTo(callbackContext)));
+        verifyWireMock(submittedAttempts, WireMock.postRequestedFor(WireMock.urlEqualTo(submittedPath))
+            .withHeader(CLIENT_CONTEXT, equalTo(callbackContext)));
     }
 
     @Test
@@ -331,7 +344,7 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .header(REQUEST_ID, REQUEST_ID_VALUE)
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
@@ -346,7 +359,7 @@ class CaseControllerTestIT extends WireMockBaseTest {
         ArgumentCaptor<AuditEntry> captor = ArgumentCaptor.forClass(AuditEntry.class);
         verify(auditRepository).save(captor.capture());
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertThat(captor.getValue().getOperationType(), is(AuditOperationType.CREATE_CASE.getLabel()));
         assertThat(captor.getValue().getCaseId(), is(savedCaseResource.getReference()));
         assertThat(captor.getValue().getIdamId(), is(UID));
@@ -385,13 +398,13 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         stubFor(WireMock.post(urlMatching("/callback/document"))
             .willReturn(okJson(jsonString).withStatus(200)
-                .withHeader(CUSTOM_CONTEXT, new JSONObject(responseJson2).toString())));
+                .withHeader(CLIENT_CONTEXT, new JSONObject(responseJson2).toString())));
 
         HttpHeaders headers = new HttpHeaders();
         headers.add(AUTHORIZATION, "Bearer user1");
         headers.add(REQUEST_ID, REQUEST_ID_VALUE);
         headers.add(V2.EXPERIMENTAL_HEADER, "true");
-        headers.add(CUSTOM_CONTEXT, responseJsonObject1.toString());
+        headers.add(CLIENT_CONTEXT, responseJsonObject1.toString());
 
         final MvcResult mvcResult = mockMvc.perform(MockMvcRequestBuilders.post(URL).headers(headers)
             .contentType(JSON_CONTENT_TYPE)
@@ -399,8 +412,8 @@ class CaseControllerTestIT extends WireMockBaseTest {
         ).andReturn();
 
         assertEquals(201, mvcResult.getResponse().getStatus());
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
-        assertTrue(mvcResult.getResponse().getHeader(CUSTOM_CONTEXT).contains(
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeader(CLIENT_CONTEXT).contains(
             ClientContextUtil.encodeToBase64(new JSONObject(responseJson2).toString())));
     }
 
@@ -437,12 +450,12 @@ class CaseControllerTestIT extends WireMockBaseTest {
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
             .header(REQUEST_ID, REQUEST_ID_VALUE)
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         assertNotNull(content, "Content Should not be null");
@@ -498,13 +511,13 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .header(REQUEST_ID, REQUEST_ID_VALUE)
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         assertNotNull(content, "Content Should not be null");
@@ -556,12 +569,12 @@ class CaseControllerTestIT extends WireMockBaseTest {
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
             .header(REQUEST_ID, REQUEST_ID_VALUE)
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         CaseResource savedCaseResource = mapper.readValue(content, CaseResource.class);
@@ -599,12 +612,12 @@ class CaseControllerTestIT extends WireMockBaseTest {
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
             .header(REQUEST_ID, REQUEST_ID_VALUE)
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus());
         final String content = mvcResult.getResponse().getContentAsString();
         assertNotNull(content, "Content Should not be null");
@@ -652,12 +665,12 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         final MvcResult mvcResult = mockMvc.perform(post(url)
             .header(EXPERIMENTAL_HEADER, "experimental")
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .contentType(jsonContentV3CreateCase)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
 
@@ -684,12 +697,12 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         assertNotNull(content, "Content Should not be null");
@@ -871,13 +884,13 @@ class CaseControllerTestIT extends WireMockBaseTest {
 
         final MvcResult mvcResult = mockMvc.perform(post(URL)
             .header(EXPERIMENTAL_HEADER, "experimental")
-            .header(CUSTOM_CONTEXT, responseJsonObject1.toString())
+            .header(CLIENT_CONTEXT, responseJsonObject1.toString())
             .header(REQUEST_ID, REQUEST_ID_VALUE)
             .contentType(JSON_CONTENT_TYPE)
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CUSTOM_CONTEXT));
+        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         CaseResource savedCaseResource = mapper.readValue(content, CaseResource.class);
