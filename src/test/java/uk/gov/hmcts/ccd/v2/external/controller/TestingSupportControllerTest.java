@@ -124,7 +124,7 @@ class TestingSupportControllerTest {
     @Test
     void shouldDeleteOutgoingCaseLinksAndReturnInternalCaseDataId() {
         Set<AccessProfile> profiles = beftaProfiles(false);
-        CaseTypeDefinition definition = givenReadableMigrationCase(profiles, true, true);
+        final CaseTypeDefinition definition = givenReadableMigrationCase(profiles, true, true);
         when(caseLinkRepository.deleteAllByCaseReference(Long.valueOf(MIGRATION_CASE_REFERENCE))).thenReturn(2);
 
         ResponseEntity<Map<String, Long>> response = testingSupportController.deleteCaseLinks(MIGRATION_CASE_REFERENCE);

@@ -5,7 +5,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -53,7 +52,7 @@ class TestingSupportControllerMappingTest {
         });
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
+    // Registered explicitly with the runner so the application's component scan cannot pick up these mocks.
     @Import(TestingSupportController.class)
     static class ControllerConfiguration {
         @Bean
