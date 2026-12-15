@@ -365,8 +365,8 @@ class CallbackServiceTest {
 
         verify(restTemplate).exchange(eq(URL), eq(HttpMethod.POST), argument.capture(),
             eq(AfterSubmitCallbackResponse.class));
-        assertEquals(updatedContext, argument.getValue().getHeaders().getFirst(CLIENT_CONTEXT));
-        assertEquals(updatedContext, servletResponse.getHeader(CLIENT_CONTEXT));
+        Assertions.assertThat(argument.getValue().getHeaders().getFirst(CLIENT_CONTEXT)).isEqualTo(updatedContext);
+        Assertions.assertThat(servletResponse.getHeader(CLIENT_CONTEXT)).isEqualTo(updatedContext);
     }
 
     @Test

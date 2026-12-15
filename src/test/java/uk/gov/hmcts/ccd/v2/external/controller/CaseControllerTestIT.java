@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import org.apache.commons.lang3.StringUtils;
+import org.assertj.core.api.Assertions;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
@@ -702,7 +703,7 @@ class CaseControllerTestIT extends WireMockBaseTest {
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
+        Assertions.assertThat(mvcResult.getResponse().getHeaderNames()).contains(CLIENT_CONTEXT);
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         assertNotNull(content, "Content Should not be null");
@@ -890,7 +891,7 @@ class CaseControllerTestIT extends WireMockBaseTest {
             .content(mapper.writeValueAsString(caseDetailsToSave))
         ).andReturn();
 
-        assertTrue(mvcResult.getResponse().getHeaderNames().contains(CLIENT_CONTEXT));
+        Assertions.assertThat(mvcResult.getResponse().getHeaderNames()).contains(CLIENT_CONTEXT);
         assertEquals(201, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
         String content = mvcResult.getResponse().getContentAsString();
         CaseResource savedCaseResource = mapper.readValue(content, CaseResource.class);
