@@ -10,6 +10,8 @@ The user JWT token MUST be provided using the `Authorization` header, as follows
 Authorization: Bearer <user jwt token>
 ```
 
+Before introducing cookie-based authentication, follow the [CSRF migration guide](../CSRF_MIGRATION_GUIDE.md).
+
 ## User authorization
 
 Access control is achieved with IDAM's roles.

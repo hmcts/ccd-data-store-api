@@ -108,7 +108,9 @@ public class SecurityConfiguration {
             .addFilterAfter(securityLoggingFilter, BearerTokenAuthenticationFilter.class)
             .addFilterAfter(v1EndpointsPathParamSecurityFilter, SecurityLoggingFilter.class)
             .sessionManagement(sm -> sm.sessionCreationPolicy(STATELESS))
-            .csrf(csrf -> csrf.disable()) // NOSONAR - CSRF is disabled purposely
+            // CME-981. API clients explicitly send bearer JWTs in the Authorization header.
+            // Enable CSRF protection before accepting cookie-based authentication. See docs/CSRF_MIGRATION_GUIDE.md.
+            .csrf(csrf -> csrf.disable()) // NOSONAR
             .formLogin(fl -> fl.disable())
             .logout(logout -> logout.disable())
             .authorizeHttpRequests(auth ->
