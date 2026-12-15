@@ -90,13 +90,18 @@ public class CaseAccessOperation {
                 roleAssignmentService.createCaseRoleAssignments(caseDetails, userId, Set.of(CREATOR.getRole()), false);
             }
         }
+        if (applicationParams.getEnableCaseUsersDbSync()) {
+            caseUserRepository.grantAccess(Long.valueOf(caseDetails.getId()), userId, CREATOR.getRole());
+        }
     }
 
     @Transactional
     public void revokeAccess(final String jurisdictionId, final String caseReference, final String userId) {
+        final Optional<CaseDetails> maybeCase = caseDetailsRepository.findByReference(jurisdictionId,
+            Long.valueOf(caseReference));
+        final var caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
 
-        boolean attributeBasedAccessControlEnabled = applicationParams.getEnableAttributeBasedAccessControl();
-        if (attributeBasedAccessControlEnabled) {
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
             var deleteRequest = RoleAssignmentsDeleteRequest.builder()
                     .caseId(caseReference)
                     .userId(userId)
@@ -104,11 +109,8 @@ public class CaseAccessOperation {
                     .build();
             roleAssignmentService.deleteRoleAssignments(List.of(deleteRequest));
         }
-
-        // Keep the legacy case-users grant in sync while it is still an active
-        // access source, and whenever RAS-backed access is not enabled.
-        if (!attributeBasedAccessControlEnabled || applicationParams.getEnableCaseUsersDbSync()) {
-            caseUserRepository.revokeAccess(Long.valueOf(caseReference), userId, CREATOR.getRole());
+        if (applicationParams.getEnableCaseUsersDbSync()) {
+            caseUserRepository.revokeAccess(Long.valueOf(caseDetails.getId()), userId, CREATOR.getRole());
         }
     }
 

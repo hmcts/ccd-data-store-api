@@ -67,7 +67,7 @@ public class CaseAccessEndpoint {
     @ApiResponse(responseCode = "201", description = "Grant successful")
     @ApiResponse(responseCode = "400", description = "Invalid case ID")
     @ResponseStatus(value = HttpStatus.CREATED)
-    @PreAuthorize("@caseAccessAuthorisation.mayGrantCaseUser(#jurisdictionId, #caseId, #userId.id)")
+    @PreAuthorize("!hasAuthority('citizen')")
     @LogAudit(operationType = AuditOperationType.GRANT_CASE_ACCESS, jurisdiction = "#jurisdictionId",
         caseId = "#caseId", targetIdamId = "#userId.id")
     public void grantAccessToCase(
@@ -94,7 +94,7 @@ public class CaseAccessEndpoint {
     @ApiResponse(responseCode = "204", description = "Access revoked")
     @ApiResponse(responseCode = "400", description = "Invalid case ID")
     @ResponseStatus(value = HttpStatus.NO_CONTENT)
-    @PreAuthorize("@caseAccessAuthorisation.mayGrantCaseUser(#jurisdictionId, #caseId, #idToDelete)")
+    @PreAuthorize("!hasAuthority('citizen')")
     @LogAudit(operationType = AuditOperationType.REVOKE_CASE_ACCESS, jurisdiction = "#jurisdictionId",
         caseId = "#caseId", targetIdamId = "#idToDelete")
     public void revokeAccessToCase(

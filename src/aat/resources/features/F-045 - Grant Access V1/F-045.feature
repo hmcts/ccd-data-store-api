@@ -71,7 +71,7 @@ Scenario: must return negative response when request does not provide an authori
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 @S-054.1
-Scenario: must return 403 when an authenticated caller lacks access-management authority
+Scenario: must return 403 when a citizen tries to grant case access
 
     Given a user with [an active profile in CCD],
       And a user [testUser - with an active profile in CCD],

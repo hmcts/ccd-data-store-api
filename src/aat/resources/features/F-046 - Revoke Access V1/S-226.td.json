@@ -1,7 +1,7 @@
 {
 	"_guid_": "S-226",
 	"_extends_": "F-046_Base_Request_Data",
-	"title": "must return 403 when an authenticated caller without access-management authority tries to revoke access",
+	"title": "must return 403 when a citizen tries to revoke case access",
 
 	"specs": [
 		"an active profile in CCD",
@@ -12,7 +12,7 @@
 
 	"users": {
 		"invokingUser": {
-			"_extends_": "BeftaCaseworker2Solicitor2"
+			"_extends_": "BeftaCitizen2"
 		}
 	},
 

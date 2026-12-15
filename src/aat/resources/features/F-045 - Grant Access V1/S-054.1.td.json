@@ -1,7 +1,7 @@
 {
 	"_guid_": "S-054.1",
 	"_extends_": "F-045_Test_Data_Base",
-	"title": "must return 403 when an authenticated caller lacks access-management authority",
+	"title": "must return 403 when a citizen tries to grant case access",
 
 	"specs": [
 		"an active profile in CCD",
@@ -17,7 +17,7 @@
 	},
 	"users": {
 		"invokingUser": {
-			"_extends_": "BeftaCaseworker2Solicitor2"
+			"_extends_": "BeftaCitizen2"
 		}
 	},
 

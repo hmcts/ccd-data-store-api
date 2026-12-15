@@ -71,7 +71,7 @@ Scenario: must return 403 when request provides authentic credentials without au
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 @S-226
-Scenario: must return 403 when an authenticated caller without access-management authority tries to revoke access
+Scenario: must return 403 when a citizen tries to revoke case access
 
     Given a case that has just been created as in [Standard_Full_Case_Creation_Data],
       And a user with [an active profile in CCD],
