@@ -619,24 +619,26 @@ class CaseAccessOperationTest {
         void shouldThrowNotFound() {
             String caseNotFound = CASE_NOT_FOUND.toString();
 
-            caseAccessOperation.revokeAccess(JURISDICTION, caseNotFound, USER_ID);
-
             assertAll(
-                () -> verifyNoInteractions(caseDetailsRepository, roleAssignmentService),
-                () -> verify(caseUserRepository).revokeAccess(CASE_NOT_FOUND, USER_ID, CREATOR.getRole())
+                () -> assertThrows(CaseNotFoundException.class,
+                    () -> caseAccessOperation.revokeAccess(JURISDICTION, caseNotFound, USER_ID)),
+                () -> verify(caseDetailsRepository).findByReference(JURISDICTION, CASE_NOT_FOUND),
+                () -> verifyNoInteractions(caseUserRepository),
+                () -> verifyNoInteractions(roleAssignmentService)
             );
         }
 
         @Test
-        @DisplayName("keeps legacy case-user grants in sync without looking up the jurisdiction")
-        void shouldIgnoreWrongJurisdictionWhenRaDisabled() {
+        @DisplayName("should throw not found exception when reference in different jurisdiction")
+        void shouldHandleWrongJurisdiction() {
             String caseReference = CASE_REFERENCE.toString();
 
-            caseAccessOperation.revokeAccess(WRONG_JURISDICTION, caseReference, USER_ID);
-
             assertAll(
-                () -> verifyNoInteractions(caseDetailsRepository, roleAssignmentService),
-                () -> verify(caseUserRepository).revokeAccess(CASE_REFERENCE, USER_ID, CREATOR.getRole())
+                () -> assertThrows(CaseNotFoundException.class,
+                    () -> caseAccessOperation.revokeAccess(WRONG_JURISDICTION, caseReference, USER_ID)),
+                () -> verify(caseDetailsRepository).findByReference(WRONG_JURISDICTION, CASE_REFERENCE),
+                () -> verifyNoInteractions(caseUserRepository),
+                () -> verifyNoInteractions(roleAssignmentService)
             );
         }
     }
