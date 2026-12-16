@@ -1,9 +1,7 @@
 package uk.gov.hmcts.ccd.config;
 
-import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurerSupport;
 import org.springframework.cache.annotation.EnableCaching;
@@ -17,7 +15,6 @@ import uk.gov.hmcts.ccd.ApplicationParams;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Set;
 
 import static uk.gov.hmcts.ccd.data.ReferenceDataRepository.BUILDING_LOCATIONS_CACHE;
 import static uk.gov.hmcts.ccd.data.ReferenceDataRepository.SERVICES_CACHE;
@@ -29,34 +26,10 @@ import static uk.gov.hmcts.ccd.data.ReferenceDataRepository.SERVICES_CACHE;
 public class CacheConfiguration extends CachingConfigurerSupport {
 
     private static final int TTL_ZERO = 0;
-
-    // Definition caches populated via @Cacheable(sync = true): concurrent misses share one load.
-    private static final Set<String> SINGLE_FLIGHT_CACHES = Set.of(
-        "caseTypeDefinitionsCache",
-        "userRolesCache",
-        "caseTypeDefinitionLatestVersionCache",
-        "jurisdictionCache",
-        "allJurisdictionsCache",
-        "workBasketResultCache",
-        "searchResultCache",
-        "searchCasesResultCache",
-        "searchInputDefinitionCache",
-        "workbasketInputDefinitionCache",
-        "caseTabCollectionCache",
-        "wizardPageCollectionCache",
-        "bannersCache",
-        "jurisdictionUiConfigsCache"
-    );
-
     private final ApplicationParams applicationParams;
 
     // create a Caffeine Cache manager
-    private final CaffeineCacheManager caffeineCacheManager = new CaffeineCacheManager() {
-        @Override
-        protected Cache adaptCaffeineCache(String name, AsyncCache<Object, Object> cache) {
-            return new SingleFlightCaffeineCache(name, cache, isAllowNullValues());
-        }
-    };
+    private final CaffeineCacheManager caffeineCacheManager = new CaffeineCacheManager();
 
     public CacheConfiguration(ApplicationParams applicationParams) {
         this.applicationParams = applicationParams;
@@ -135,11 +108,7 @@ public class CacheConfiguration extends CachingConfigurerSupport {
         cacheBuilder.maximumSize(applicationParams.getDefaultCacheMaxSize());
         log.debug("creating custom cache: name='{}'", cacheName);
         CaffeineCache caffeineCache = new CaffeineCache(cacheName, cacheBuilder.recordStats().build());
-        if (SINGLE_FLIGHT_CACHES.contains(cacheName)) {
-            caffeineCacheManager.registerCustomCache(cacheName, cacheBuilder.buildAsync());
-        } else {
-            caffeineCacheManager.registerCustomCache(cacheName, cacheBuilder.build());
-        }
+        caffeineCacheManager.registerCustomCache(cacheName, cacheBuilder.build());
         log.debug("registering custom cache: name='{}'", cacheName);
 
         return caffeineCache;
