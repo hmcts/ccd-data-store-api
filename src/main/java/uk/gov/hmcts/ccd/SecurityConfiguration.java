@@ -129,9 +129,9 @@ public class SecurityConfiguration {
 
         // We are using issuerOverride instead of issuerUri as SIDAM has the wrong issuer at the moment
         OAuth2TokenValidator<Jwt> withTimestamp = new JwtTimestampValidator();
-        OAuth2TokenValidator<Jwt> multiIssuerValidation = 
+        OAuth2TokenValidator<Jwt> multiIssuerValidation =
             new MultiIssuerValidator(idamSecurityConfig.getAllowedIssuers());
-        OAuth2TokenValidator<Jwt> validator = 
+        OAuth2TokenValidator<Jwt> validator =
             new DelegatingOAuth2TokenValidator<>(withTimestamp, multiIssuerValidation);
 
         jwtDecoder.setJwtValidator(validator);

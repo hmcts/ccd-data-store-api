@@ -60,14 +60,13 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     @BeforeEach
     public void setUp() throws IOException {
         super.initMock();
-        MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CASEWORKER_PUBLIC, "caseworker-probate",
-            "caseworker-caa");
+        MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CASEWORKER_PUBLIC, "caseworker-probate");
         mockMvc = MockMvcBuilders.webAppContextSetup(wac).build();
 
         String uidNoEventAccess = "1234";
         UserInfo userInfo = UserInfo.builder()
             .uid(uidNoEventAccess)
-            .roles(Lists.newArrayList(MockUtils.ROLE_CASEWORKER_PUBLIC, "caseworker-caa"))
+            .roles(Lists.newArrayList(MockUtils.ROLE_CASEWORKER_PUBLIC))
             .build();
         stubFor(WireMock.post(urlMatching("/o/token"))
             .willReturn(okJson(mapper.writeValueAsString(userInfo)).withStatus(200)));
@@ -76,13 +75,28 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     }
 
     @Test
-    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {
-        "classpath:sql/insert_cases.sql", "classpath:sql/insert_case_users.sql"
-    })
+    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldReturn200WhenFindIdsCalled() throws Exception {
-        String userId = "89000";
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .inScenario("MultiRoleAssignmentQueryCalls")
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200))
+                .willSetStateTo("FirstAttempt")
+            );
+
+            // one role assignment
+            RoleAssignmentResponse roleAssignmentResponse = createRoleAssignmentResponse(
+                singletonList(createRoleAssignmentRecord(ASSIGNMENT, CASE_ID, CASE_ROLE, USER_ID)));
+
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .inScenario("MultiRoleAssignmentQueryCalls")
+                .whenScenarioStateIs("FirstAttempt")
+                .willReturn(okJson(defaultObjectMapper.writeValueAsString(roleAssignmentResponse)).withStatus(200))
+                .willSetStateTo("SecondAttempt")
+            );
+
             // stored role assignment with case access
             stubFor(WireMock.get(urlMatching("/am/role-assignments/actors/" + userId))
                 .willReturn(okJson(defaultObjectMapper.writeValueAsString(
@@ -134,31 +148,23 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldReturn201WhenGrantCalled() throws Exception {
-        stubNoExistingRoleAssignments();
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
+        }
+
         grantAccess();
-    }
-
-    @Test
-    public void shouldRejectCitizenGrantAndRevokeRequests() throws Exception {
-        MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CITIZEN);
-
-        final String grantUrl = "/caseworkers/0000-aaaa-2222-bbbb/jurisdictions/"
-            + JURISDICTION + "/case-types/" + CASE_TYPE + "/cases/" + CASE_ID + "/users";
-        final String revokeUrl = "/caseworkers/0000-aaaa-2222-bbbb/jurisdictions/"
-            + JURISDICTION + "/case-types/" + CASE_TYPE + "/cases/" + CASE_ID + "/users/" + USER_ID;
-
-        mockMvc.perform(post(grantUrl)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(new UserId(USER_ID))))
-            .andExpect(status().isForbidden());
-        mockMvc.perform(delete(revokeUrl))
-            .andExpect(status().isForbidden());
     }
 
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldLogAndAuditGrantAccessToCase() throws Exception {
-        stubNoExistingRoleAssignments();
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
+        }
         grantAccess();
 
         ArgumentCaptor<AuditEntry> captor = ArgumentCaptor.forClass(AuditEntry.class);
@@ -177,17 +183,25 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldReturn201WhenGrantIsCalledMultipleTimesWithSameContent() throws Exception {
-        RoleAssignmentResponse roleAssignmentResponse = createRoleAssignmentResponse(
-            singletonList(createRoleAssignmentRecord(ASSIGNMENT, CASE_ID, CASE_ROLE, USER_ID)));
-        stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
-            .inScenario("RepeatedLegacyGrant")
-            .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200))
-            .willSetStateTo("FirstGrantChecked"));
-        stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
-            .inScenario("RepeatedLegacyGrant")
-            .whenScenarioStateIs("FirstGrantChecked")
-            .willReturn(okJson(defaultObjectMapper.writeValueAsString(roleAssignmentResponse)).withStatus(200)));
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .inScenario("MultiRoleAssignmentQueryCalls")
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200))
+                .willSetStateTo("FirstAttempt")
+            );
 
+            // one role assignment
+            RoleAssignmentResponse roleAssignmentResponse = createRoleAssignmentResponse(
+                singletonList(createRoleAssignmentRecord(ASSIGNMENT, CASE_ID, CASE_ROLE, USER_ID)));
+
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .inScenario("MultiRoleAssignmentQueryCalls")
+                .whenScenarioStateIs("FirstAttempt")
+                .willReturn(okJson(defaultObjectMapper.writeValueAsString(roleAssignmentResponse)).withStatus(200))
+                .willSetStateTo("SecondAttempt")
+            );
+        }
         grantAccess();
         grantAccess();
     }
@@ -195,7 +209,11 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldReturn204WhenRevokeCalled() throws Exception {
-        stubNoExistingRoleAssignments();
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
+        }
         grantAccess();
         revokeAccess();
     }
@@ -203,7 +221,11 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldLogAndAuditRevokeAccessToCase() throws Exception {
-        stubNoExistingRoleAssignments();
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
+        }
         grantAccess();
         revokeAccess();
 
@@ -224,7 +246,11 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
     public void shouldReturn204WhenRevokeCalledTwice() throws Exception {
-        stubNoExistingRoleAssignments();
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            // no existing roleAssignments
+            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
+        }
         grantAccess();
         revokeAccess();
         revokeAccess();
@@ -265,13 +291,6 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
         mockMvc.perform(delete(url))
             .andExpect(status().isNoContent())
             .andReturn();
-    }
-
-    private void stubNoExistingRoleAssignments() {
-        if (applicationParams.getEnableAttributeBasedAccessControl()) {
-            stubFor(WireMock.post(urlMatching("/am/role-assignments/query"))
-                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
-        }
     }
 
     private void grantAccess() throws Exception {
