@@ -1,0 +1,32 @@
+{
+  "_guid_": "F-1033_RemoveCaseLinks",
+  "title": "Remove only the source case's stored links and retrieve its internal ID",
+  "productName": "CCD Data Store",
+  "operationName": "Remove stored case links",
+  "method": "DELETE",
+  "uri": "/testing-support/case-link/{cid}",
+  "specs": [
+    "to remove the stored case link without changing case data"
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "BeftaMasterCaseworker"
+    }
+  },
+  "request": {
+    "headers": {
+      "_extends_": "Common_Request_Headers",
+      "experimental": "true"
+    },
+    "pathVariables": {
+      "cid": "${[scenarioContext][siblingContexts][F-1033_CreateSourceCase][testData][actualResponse][body][id]}"
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "body": {
+      "caseDataId": "[[ANYTHING_PRESENT]]",
+      "deletedLinks": 1
+    }
+  }
+}
