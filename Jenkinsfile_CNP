@@ -136,7 +136,8 @@ withPipeline(type, product, component) {
     onMaster {
         enableSlackNotifications('#ccd-master-builds')
         enablePactAs([
-            AppPipelineDsl.PactRoles.PROVIDER
+          AppPipelineDsl.PactRoles.CONSUMER,
+          AppPipelineDsl.PactRoles.PROVIDER
         ])
     }
 
@@ -145,8 +146,10 @@ withPipeline(type, product, component) {
     }
     onPR {
         enableSlackNotifications('#ccd-pr-builds')
+        // Consumer publish is master-only; CONSUMER role always publishes via runAndPublishConsumerPactTests.
+        // PR still runs consumer tests through check -> runConsumerPactTests, and provider verification without publish.
         enablePactAs([
-            AppPipelineDsl.PactRoles.PROVIDER
+          AppPipelineDsl.PactRoles.PROVIDER
         ])
     }
 

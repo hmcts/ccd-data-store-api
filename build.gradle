@@ -22,7 +22,7 @@ plugins {
 }
 
 def versions = [
-        pact_version    : '4.3.4',
+        pact_version    : '4.7.5',
 ]
 
 ext {
@@ -449,6 +449,10 @@ dependencies {
     testImplementation 'org.springframework.cloud:spring-cloud-contract-wiremock:4.3.4'
 
     contractTestImplementation group: 'au.com.dius.pact.provider', name: 'junit5', version: pactProviderVersion
+    contractTestImplementation group: 'au.com.dius.pact.consumer', name: 'junit5', version: versions.pact_version
+    contractTestRuntimeOnly group: 'au.com.dius.pact.consumer', name: 'junit5', version: versions.pact_version
+    // IDEA marks contractTest sources as test sources; compileOnly keeps the consumer API on that classpath.
+    testCompileOnly group: 'au.com.dius.pact.consumer', name: 'junit5', version: versions.pact_version
     contractTestImplementation group: 'au.com.dius.pact.provider', name: 'spring', version: pactProviderVersion
     contractTestImplementation group: 'au.com.dius.pact.provider', name: 'junit5spring', version: pactProviderVersion
     contractTestAnnotationProcessor group: 'org.projectlombok', name: 'lombok', version: lombokVersion
@@ -960,6 +964,52 @@ def getCheckedOutGitCommitHash() {
     'git rev-parse --verify --short HEAD'.execute().text.trim()
 }
 
+def consumerPactsDirectory = layout.buildDirectory.dir("pacts").get().asFile
+
+task runConsumerPactTests(type: Test) {
+    logger.lifecycle("Runs consumer pact tests")
+    useJUnitPlatform()
+    systemProperty 'pact.rootDir', consumerPactsDirectory.absolutePath
+    testClassesDirs = sourceSets.contractTest.output.classesDirs
+    classpath = sourceSets.contractTest.runtimeClasspath
+    include "uk/gov/hmcts/rd/**"
+    maxParallelForks = 1
+    doFirst {
+        delete consumerPactsDirectory
+        consumerPactsDirectory.mkdirs()
+    }
+}
+
+pact {
+    broker {
+        pactBrokerUrl = System.getenv("PACT_BROKER_FULL_URL") ?: 'http://localhost:80'
+    }
+    publish {
+        pactDirectory = consumerPactsDirectory.absolutePath
+        tags = [System.getenv("PACT_BRANCH_NAME") ?: 'Dev']
+        version = System.getenv("GIT_COMMIT") ?: "local-${System.currentTimeMillis()}"
+    }
+}
+
+task runAndPublishConsumerPactTests {
+    group = 'verification'
+    description = 'Runs consumer pact tests and publishes contracts to the Pact Broker on master only'
+    dependsOn runConsumerPactTests, pactPublish
+}
+
+def isMasterBranch = {
+    def branch = System.getenv('BRANCH_NAME') ?: System.getenv('CHANGE_BRANCH') ?: ''
+    return branch == 'master' || 'git rev-parse --abbrev-ref HEAD'.execute().text.trim() == 'master'
+}
+
+pactPublish.mustRunAfter runConsumerPactTests
+pactPublish.onlyIf {
+    isMasterBranch() &&
+        consumerPactsDirectory.exists() &&
+        consumerPactsDirectory.listFiles()?.length > 0
+}
+check.dependsOn runConsumerPactTests
+
 task runProviderPactVerification(type:Test) {
     logger.lifecycle("Runs provider pact Tests")
     useJUnitPlatform()
@@ -967,12 +1017,6 @@ task runProviderPactVerification(type:Test) {
     classpath = sourceSets.contractTest.runtimeClasspath
     if (project.hasProperty('pact.verifier.publishResults')) {
         systemProperty 'pact.verifier.publishResults', project.property('pact.verifier.publishResults')
-    }
-    if (project.hasProperty('pactbroker.consumers')) {
-        systemProperty 'pactbroker.consumers', project.property('pactbroker.consumers')
-    }
-    if (project.hasProperty('pactbroker.enablePending')) {
-        systemProperty 'pactbroker.enablePending', project.property('pactbroker.enablePending')
     }
     systemProperty 'pact.provider.version', project.pactVersion
     include "uk/gov/hmcts/reform/**"
