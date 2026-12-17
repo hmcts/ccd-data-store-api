@@ -17,11 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.Optional;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.is;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.hmcts.ccd.TestFixtures.fromFileAsString;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseFieldBuilder.newCaseField;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.FieldTypeBuilder.aFieldType;
@@ -58,7 +54,7 @@ class CaseTypeDefinitionTest {
         CaseTypeDefinition caseTypeDefinition = objectMapper.readValue(fileContent, CaseTypeDefinition.class);
         CaseTypeDefinition copiedCaseTypeDefinition = caseTypeDefinition.createCopy();
 
-        assertNotEquals(caseTypeDefinition.hashCode(), copiedCaseTypeDefinition.hashCode());
+        assertThat(caseTypeDefinition.hashCode()).isNotEqualTo(copiedCaseTypeDefinition.hashCode());
 
         String originalJson = objectMapper.writeValueAsString(caseTypeDefinition);
         String copiedJson = objectMapper.writeValueAsString(copiedCaseTypeDefinition);
@@ -66,7 +62,29 @@ class CaseTypeDefinitionTest {
         String originalJsonHash256 = DigestUtils.sha256Hex(originalJson);
         String copiedJsonHash256 = DigestUtils.sha256Hex(copiedJson);
 
-        assertEquals(originalJsonHash256, copiedJsonHash256);
+        assertThat(originalJsonHash256).isEqualTo(copiedJsonHash256);
+    }
+
+    @Test
+    public void displayContextParameterRoundTripsForEventComplexDefinition() throws JsonProcessingException {
+        String displayContextParameter = "#ARGUMENT(CATEGORY-LEGAL-OPS,CATEGORY-ADMIN,REGION-1235)";
+        String json = """
+            {
+              "reference": "staffUser",
+              "order": 1,
+              "display_context_parameter": "#ARGUMENT(CATEGORY-LEGAL-OPS,CATEGORY-ADMIN,REGION-1235)"
+            }
+            """;
+
+        CaseEventFieldComplexDefinition definition = objectMapper.readValue(json,
+            CaseEventFieldComplexDefinition.class);
+        CaseEventFieldComplexDefinition copy = definition.createCopy();
+        String serialized = objectMapper.writeValueAsString(copy);
+
+        assertThat(displayContextParameter).isEqualTo(definition.getDisplayContextParameter());
+        assertThat(displayContextParameter).isEqualTo(copy.getDisplayContextParameter());
+        assertThat(displayContextParameter).isEqualTo(objectMapper.readTree(serialized)
+            .path("display_context_parameter").asText());
     }
 
     @Test
@@ -76,7 +94,7 @@ class CaseTypeDefinitionTest {
         CaseTypeDefinition caseTypeDefinition = objectMapper.readValue(fileContent, CaseTypeDefinition.class);
         CaseTypeDefinition copiedCaseTypeDefinition = caseTypeDefinition.createCopy();
 
-        assertNotEquals(caseTypeDefinition.hashCode(), copiedCaseTypeDefinition.hashCode());
+        assertThat(caseTypeDefinition.hashCode()).isNotEqualTo(copiedCaseTypeDefinition.hashCode());
 
         String originalJson = objectMapper.writeValueAsString(caseTypeDefinition);
         String copiedJson = objectMapper.writeValueAsString(copiedCaseTypeDefinition);
@@ -84,7 +102,7 @@ class CaseTypeDefinitionTest {
         String originalJsonHash256 = DigestUtils.sha256Hex(originalJson);
         String copiedJsonHash256 = DigestUtils.sha256Hex(copiedJson);
 
-        assertEquals(originalJsonHash256, copiedJsonHash256);
+        assertThat(originalJsonHash256).isEqualTo(copiedJsonHash256);
     }
 
     @Test
@@ -94,7 +112,7 @@ class CaseTypeDefinitionTest {
         CaseTypeDefinition caseTypeDefinition = objectMapper.readValue(fileContent, CaseTypeDefinition.class);
         CaseTypeDefinition copiedCaseTypeDefinition = caseTypeDefinition.createCopy();
 
-        assertNotEquals(caseTypeDefinition.hashCode(), copiedCaseTypeDefinition.hashCode());
+        assertThat(caseTypeDefinition.hashCode()).isNotEqualTo(copiedCaseTypeDefinition.hashCode());
 
         String originalJson = objectMapper.writeValueAsString(caseTypeDefinition);
         String copiedJson = objectMapper.writeValueAsString(copiedCaseTypeDefinition);
@@ -102,7 +120,7 @@ class CaseTypeDefinitionTest {
         String originalJsonHash256 = DigestUtils.sha256Hex(originalJson);
         String copiedJsonHash256 = DigestUtils.sha256Hex(copiedJson);
 
-        assertEquals(originalJsonHash256, copiedJsonHash256);
+        assertThat(originalJsonHash256).isEqualTo(copiedJsonHash256);
     }
 
     @Nested
@@ -121,8 +139,8 @@ class CaseTypeDefinitionTest {
             Optional<uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition> caseFieldOptional =
                     caseTypeDefinition.getCaseField(surname.getId());
 
-            assertTrue(caseFieldOptional.isPresent());
-            assertThat(surname, is(caseFieldOptional.get()));
+            assertThat(caseFieldOptional.isPresent()).isTrue();
+            assertThat(surname).isEqualTo(caseFieldOptional.get());
         }
 
         @Test
@@ -131,7 +149,7 @@ class CaseTypeDefinitionTest {
             Optional<uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition> caseFieldOptional =
                     caseTypeDefinition.getCaseField("invalidId");
 
-            assertThat(Optional.empty(), is(caseFieldOptional));
+            assertThat(caseFieldOptional).isEmpty();
         }
     }
 }
