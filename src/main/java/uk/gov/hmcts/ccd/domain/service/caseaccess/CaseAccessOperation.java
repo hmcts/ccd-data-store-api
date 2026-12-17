@@ -79,10 +79,10 @@ public class CaseAccessOperation {
         final Optional<CaseDetails> maybeCase = caseDetailsRepository.findByReference(jurisdictionId,
             Long.valueOf(caseReference));
 
-        final var caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
+        final CaseDetails caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
-            var currentRoles
+            List<CaseAssignedUserRole> currentRoles
                 = roleAssignmentService.findRoleAssignmentsByCasesAndUsers(List.of(caseReference), List.of(userId));
 
             // if user does not have CREATOR role for case
@@ -99,10 +99,10 @@ public class CaseAccessOperation {
     public void revokeAccess(final String jurisdictionId, final String caseReference, final String userId) {
         final Optional<CaseDetails> maybeCase = caseDetailsRepository.findByReference(jurisdictionId,
             Long.valueOf(caseReference));
-        final var caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
+        final CaseDetails caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
-            var deleteRequest = RoleAssignmentsDeleteRequest.builder()
+            RoleAssignmentsDeleteRequest deleteRequest = RoleAssignmentsDeleteRequest.builder()
                     .caseId(caseReference)
                     .userId(userId)
                     .roleNames(List.of(CREATOR.getRole()))
@@ -148,7 +148,7 @@ public class CaseAccessOperation {
             roleAssignmentService.createCaseRoleAssignments(caseDetails, userId, targetCaseRoles, true);
         }
         if (applicationParams.getEnableCaseUsersDbSync()) {
-            final var caseId = Long.valueOf(caseDetails.getId());
+            final Long caseId = Long.valueOf(caseDetails.getId());
             final List<String> currentCaseRoles = caseUserRepository.findCaseRoles(caseId, userId);
 
             grantAddedCaseRoles(userId, caseId, currentCaseRoles, targetCaseRoles);
@@ -294,7 +294,6 @@ public class CaseAccessOperation {
             return;
         }
 
-        Map<String, Object> increments = new HashMap<>();
         organisationCounts.forEach((organisationId, delta) -> {
             setUserAssignedNewCaseForOrganisationIdToFalse(caseReference, organisationId);
         });
@@ -457,7 +456,7 @@ public class CaseAccessOperation {
     public List<CaseAssignedUserRole> findCaseUserRoles(List<Long> caseReferences, List<String> userIds) {
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
-            final var caseIds = caseReferences.stream().map(String::valueOf).collect(Collectors.toList());
+            final List<String> caseIds = caseReferences.stream().map(String::valueOf).collect(Collectors.toList());
             return roleAssignmentService.findRoleAssignmentsByCasesAndUsers(caseIds, userIds);
         } else {
             List<CaseDetails> caseDetailsList = getCaseDetailsList(caseReferences);
@@ -479,7 +478,7 @@ public class CaseAccessOperation {
         List<String> userIds = getUserIdsFromMap(cauRolesByCaseDetails);
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
-            final var caseIds = caseDetailsList.stream()
+            final List<String> caseIds = caseDetailsList.stream()
                 .map(CaseDetails::getReferenceAsString).collect(Collectors.toList());
             return roleAssignmentService.findRoleAssignmentsByCasesAndUsers(caseIds, userIds);
         } else {

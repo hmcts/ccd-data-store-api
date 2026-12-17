@@ -98,16 +98,27 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
             );
 
             // stored role assignment with case access
-            stubFor(WireMock.get(urlMatching("/am/role-assignments/actors/" + userId))
+            stubFor(WireMock.get(urlMatching("/am/role-assignments/actors/" + USER_ID))
                 .willReturn(okJson(defaultObjectMapper.writeValueAsString(
                     createRoleAssignmentResponse(
                         singletonList(createRoleAssignmentRecord(ASSIGNMENT, CASE_ID, CASE_TYPE, JURISDICTION,
-                            CASE_ROLE, userId, false)))))
+                            CASE_ROLE, USER_ID, false)))))
                     .withStatus(200)));
         }
 
         final String url = "/caseworkers/0/jurisdictions/" + JURISDICTION + "/case-types/" + CASE_TYPE
-            + "/cases/ids?userId=" + userId;
+            + "/cases/ids?userId=" + USER_ID;
+
+        grantAccess();
+
+        final String aUrl = "/caseworkers/0/jurisdictions/" + JURISDICTION + "/case-types/" + CASE_TYPE
+            + "/cases/" + CASE_ID + "/users";
+
+        mockMvc.perform(post(aUrl)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(new UserId(USER_ID))))
+            .andExpect(status().isCreated())
+            .andReturn();
 
         final MvcResult mvcResult = mockMvc.perform(get(url))
             .andExpect(status().isOk())
@@ -155,6 +166,30 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
         }
 
         grantAccess();
+    }
+
+    @Test
+    public void shouldReturn403WhenCitizenTriesToGrantAccess() throws Exception {
+        MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CITIZEN);
+
+        final String url = "/caseworkers/0/jurisdictions/" + JURISDICTION + "/case-types/" + CASE_TYPE
+            + "/cases/" + CASE_ID + "/users";
+
+        mockMvc.perform(post(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(new UserId(USER_ID))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    public void shouldReturn403WhenCitizenTriesToRevokeAccess() throws Exception {
+        MockUtils.setSecurityAuthorities(authentication, MockUtils.ROLE_CITIZEN);
+
+        final String url = "/caseworkers/0/jurisdictions/" + JURISDICTION + "/case-types/" + CASE_TYPE
+            + "/cases/" + CASE_ID + "/users/" + USER_ID;
+
+        mockMvc.perform(delete(url))
+            .andExpect(status().isForbidden());
     }
 
     @Test
