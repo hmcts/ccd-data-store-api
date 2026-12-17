@@ -74,7 +74,7 @@ public class DefaultCaseDefinitionRepository implements CaseDefinitionRepository
     }
 
     @Override
-    @Cacheable("caseTypeDefinitionsCache")
+    @Cacheable(value = "caseTypeDefinitionsCache", sync = true)
     public CaseTypeDefinition getCaseType(int version, String caseTypeId) {
         return this.getCaseType(caseTypeId);
     }
@@ -130,7 +130,7 @@ public class DefaultCaseDefinitionRepository implements CaseDefinitionRepository
     }
 
     @Override
-    @Cacheable("userRolesCache")
+    @Cacheable(value = "userRolesCache", sync = true)
     public UserRole getUserRoleClassifications(String userRole) {
         try {
             final Map<String, String> queryParams = new HashMap<>();
@@ -169,7 +169,7 @@ public class DefaultCaseDefinitionRepository implements CaseDefinitionRepository
     }
 
     @Override
-    @Cacheable("caseTypeDefinitionLatestVersionCache")
+    @Cacheable(value = "caseTypeDefinitionLatestVersionCache", sync = true)
     public CaseTypeDefinitionVersion getLatestVersion(String caseTypeId) {
         return getLatestVersionFromDefinitionStore(caseTypeId);
     }
@@ -195,7 +195,7 @@ public class DefaultCaseDefinitionRepository implements CaseDefinitionRepository
         }
     }
 
-    @Cacheable(value = "jurisdictionCache")
+    @Cacheable(value = "jurisdictionCache", sync = true)
     @Override
     public JurisdictionDefinition getJurisdiction(String jurisdictionId) {
         return retrieveJurisdictions(Optional.of(Collections.singletonList(jurisdictionId)))
@@ -204,7 +204,7 @@ public class DefaultCaseDefinitionRepository implements CaseDefinitionRepository
             .orElse(null);
     }
 
-    @Cacheable(value = "allJurisdictionsCache")
+    @Cacheable(value = "allJurisdictionsCache", sync = true)
     @Override
     public List<JurisdictionDefinition> getAllJurisdictionsFromDefinitionStore() {
         return retrieveJurisdictions(Optional.of(Collections.emptyList()));
