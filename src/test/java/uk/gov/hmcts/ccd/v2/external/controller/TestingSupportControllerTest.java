@@ -1,5 +1,6 @@
 package uk.gov.hmcts.ccd.v2.external.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -128,5 +129,15 @@ class TestingSupportControllerTest {
                 + "WHERE state_change_date < :stateChangeDateEnd"
         );
         verify(nativeQuery).setParameter("stateChangeDateEnd", Timestamp.valueOf("2025-01-02 00:00:00"));
+    }
+
+    @Test
+    void shouldDeleteDateCaseClosedRecordByCaseReference() {
+        final Long caseReference = 1234567890123456L;
+
+        ResponseEntity<Void> response = testingSupportController.dateCaseClosedDeleteByCaseReference(caseReference);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        verify(dateCaseClosedRepository).deleteByCcdCaseNumber(caseReference);
     }
 }

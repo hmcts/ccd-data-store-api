@@ -234,7 +234,7 @@ public class ElasticsearchIT extends ElasticsearchBaseTest {
             .withEnv("xpack.security.enabled", "false")
             .waitingFor(Wait.forHttp("/_cluster/health")
                 .forStatusCode(200)
-                .withStartupTimeout(Duration.ofMinutes(1)));
+                .withStartupTimeout(Duration.ofMinutes(2)));
 
         container.start();
         log.info("Elastic search {} started.", elasticVersion);

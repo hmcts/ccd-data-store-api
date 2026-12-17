@@ -12,7 +12,7 @@
 
   "request": {
     "pathVariables": {
-      "cid": "${[scenarioContext][childContexts][F-1018_CreateAnotherCasePreRequisiteCaseworkerBase][testData][actualResponse][body][id]}"
+      "cid": "${[scenarioContext][customValues][caseReferenceForCaseLinkDeadlockRetry]}"
     },
     "body": {
       "data": {

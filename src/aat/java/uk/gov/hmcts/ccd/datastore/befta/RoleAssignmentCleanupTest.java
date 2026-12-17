@@ -289,6 +289,7 @@ class RoleAssignmentCleanupTest {
         when(config.getClientId()).thenReturn("test-client");
         when(config.getClientSecret()).thenReturn("test-secret");
         when(config.getScopeVariables()).thenReturn("profile openid roles");
+        DateCaseClosedCleanupContext.beginScenario();
         try (MockedStatic<UserTokenProviderConfig> configurations = mockStatic(UserTokenProviderConfig.class)) {
             configurations.when(() -> UserTokenProviderConfig.of(anyString())).thenReturn(config);
             DataStoreTestAutomationAdapter realAdapter = spy(new DataStoreTestAutomationAdapter());
@@ -296,6 +297,7 @@ class RoleAssignmentCleanupTest {
             UserData scenarioUser = new UserData("befta.caseworker.caa@gmail.com", "test-password");
 
             realAdapter.authenticate(scenarioUser, UserTokenProviderConfig.DEFAULT_INSTANCE.getClientId());
+            assertEquals("cleanup-user", DateCaseClosedCleanupContext.currentScenario().getAccessToken());
             create("/case-types/test/cases", FIRST, 201);
             RoleAssignmentCleanup.finish(realAdapter);
 
@@ -303,6 +305,8 @@ class RoleAssignmentCleanupTest {
             assertEquals("cleanup-user", scenarioUser.getAccessToken());
             assertEquals(1, idamTokenCalls.get());
             assertFalse(roles.containsKey(FIRST));
+        } finally {
+            DateCaseClosedCleanupContext.clear();
         }
     }
 
