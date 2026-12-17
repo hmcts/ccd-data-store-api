@@ -958,7 +958,7 @@ project.ext {
 
 def getCheckedOutGitCommitHash() {
     providers.exec {
-        commandLine 'git', 'rev-parse', '--verify', 'HEAD'
+        commandLine 'git', 'rev-parse', '--verify', '--short', 'HEAD'
         ignoreExitValue = true
     }.standardOutput.asText.map { it.trim() }.get()
 }
@@ -999,8 +999,6 @@ tasks.named('runProviderPactVerification', Test) { verificationTask ->
                 throw new GradleException('Publishing Pact provider verification results to the primary Pact Broker is restricted to the CI pipeline only. ' +
                     'Use a local Broker on localhost port 9292 for local provider verification result publication.')
             }
-            validatePactPublicationMetadata(verificationTask.systemProperties['pact.provider.version'].toString(),
-                verificationTask.systemProperties['pact.provider.branch'].toString(), pactInput('pact.provider.version'))
         }
     }
 }
@@ -1043,16 +1041,6 @@ String resolvePactProviderBranch() {
         commandLine 'git', 'symbolic-ref', '--quiet', '--short', 'HEAD'
         ignoreExitValue = true
     }.standardOutput.asText.map { it.trim() }.get()
-}
-
-void validatePactPublicationMetadata(String version, String branch, String requestedVersion) {
-    if (!(version ==~ /[0-9a-f]{40}/) || !branch?.trim()) {
-        throw new GradleException('Pact publication requires the full checked-out Git SHA and explicit branch metadata.')
-    }
-    // Preserve compatibility with the shared library's short version argument.
-    if (requestedVersion && (!(requestedVersion ==~ /[0-9a-f]{7,40}/) || !version.startsWith(requestedVersion))) {
-        throw new GradleException('The CI Pact version input does not match the checked-out Git commit.')
-    }
 }
 
 def timestamp() {

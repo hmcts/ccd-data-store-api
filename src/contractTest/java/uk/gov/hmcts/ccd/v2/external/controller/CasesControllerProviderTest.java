@@ -5,8 +5,7 @@ import au.com.dius.pact.provider.junit5.PactVerificationContext;
 import au.com.dius.pact.provider.junitsupport.Provider;
 import au.com.dius.pact.provider.junitsupport.State;
 import au.com.dius.pact.provider.junitsupport.loader.PactBroker;
-import au.com.dius.pact.provider.junitsupport.loader.PactBrokerConsumerVersionSelectors;
-import au.com.dius.pact.provider.junitsupport.loader.SelectorBuilder;
+import au.com.dius.pact.provider.junitsupport.loader.VersionSelector;
 import au.com.dius.pact.provider.spring.junit5.PactVerificationSpringProvider;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -111,6 +110,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(SpringExtension.class)
 @Provider("ccdDataStoreAPI_Cases")
 @PactBroker(url = "${PACT_BROKER_FULL_URL:http://localhost:9292}",
+    consumerVersionSelectors = {@VersionSelector(tag = "${PACT_BRANCH_NAME:Dev}", fallbackTag = "Dev")},
     providerBranch = "${pact.provider.branch:}",
     enablePendingPacts = "${pactbroker.enablePending:true}"
 )
@@ -126,21 +126,6 @@ import static org.mockito.Mockito.when;
 @TestPropertySource(locations = "/application.properties")
 @ActiveProfiles("SECURITY_MOCK")
 public class CasesControllerProviderTest extends WireMockBaseContractTest {
-
-    @PactBrokerConsumerVersionSelectors
-    public static SelectorBuilder consumerVersionSelectors() {
-        String branch = System.getenv().getOrDefault("PACT_BRANCH_NAME", "Dev");
-        String fallbackTag = System.getenv().getOrDefault("PACT_FALLBACK_TAG", "Dev");
-        String consumers = System.getProperty("pactbroker.consumers", "");
-        SelectorBuilder selectors = new SelectorBuilder();
-        if (consumers.isBlank()) {
-            return selectors.selector(branch, true, fallbackTag, null);
-        }
-        for (String consumer : consumers.split(",")) {
-            selectors.selector(branch, true, fallbackTag, consumer.trim());
-        }
-        return selectors;
-    }
 
     private static final String CASEWORKER_USERNAME = "caseworkerUsername";
     private static final String CASEWORKER_PASSWORD = "caseworkerPassword";
