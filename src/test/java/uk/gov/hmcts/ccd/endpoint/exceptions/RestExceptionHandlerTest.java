@@ -21,6 +21,8 @@ import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -138,6 +140,26 @@ public class RestExceptionHandlerTest extends WireMockBaseTest {
 
         // ASSERT
         assertHttpErrorResponse(result, expectedException);
+    }
+
+    @Test
+    public void handleAccessDeniedException_shouldReturnForbidden() throws Exception {
+        AccessDeniedException expectedException = new AccessDeniedException("Access is denied");
+        setupMockServiceToThrowException(expectedException);
+
+        ResultActions result = mockMvc.perform(MockMvcRequestBuilders.get(TEST_URL));
+
+        assertHttpErrorResponse(result, expectedException, HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    public void handleAuthorizationDeniedException_shouldReturnForbidden() throws Exception {
+        AuthorizationDeniedException expectedException = new AuthorizationDeniedException("Access is denied");
+        setupMockServiceToThrowException(expectedException);
+
+        ResultActions result = mockMvc.perform(MockMvcRequestBuilders.get(TEST_URL));
+
+        assertHttpErrorResponse(result, expectedException, HttpStatus.FORBIDDEN);
     }
 
     @Test

@@ -1,0 +1,36 @@
+{
+	"_guid_": "S-226",
+	"_extends_": "F-046_Base_Request_Data",
+	"title": "must return 403 when a citizen tries to revoke case access",
+
+	"specs": [
+		"an active profile in CCD",
+		"testUser - with an active profile in CCD",
+		"contains a valid case id",
+		"has a 403 Forbidden code"
+	],
+
+	"users": {
+		"invokingUser": {
+			"_extends_": "BeftaCitizen2"
+		}
+	},
+
+	"request": {
+		"pathVariables": {
+			"uid": "citizen-user",
+			"cid": "[[DEFAULT_AUTO_VALUE]]"
+		}
+	},
+
+	"expectedResponse": {
+		"_extends_": "Common_403_Response",
+		"headers": {
+			"Content-Length": "[[ANYTHING_PRESENT]]",
+			"Content-Encoding": "gzip"
+		},
+		"body": {
+			"message": "Access Denied"
+		}
+	}
+}

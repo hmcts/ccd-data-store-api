@@ -1,13 +1,13 @@
 {
 	"_guid_": "S-152",
 	"_extends_": "F-045_Test_Data_Base",
-	"title": "must return 404 when case id is structurally valid but not existing in CCD",
+	"title": "must return 403 when the caller cannot access the requested case",
 
 	"specs": [
 		"an active profile in CCD",
 		"testUser - with an active profile in CCD",
 		"contains in input parameters a structurally valid but non-existing case-reference",
-		"has the 404 return code"
+		"has the 403 return code"
 	],
 
 	"request": {
@@ -15,19 +15,20 @@
 			"cid": "157375164884070312"
 		}
 	},
+	"users": {
+		"invokingUser": {
+			"_extends_": "BeftaCaseworkerCaa"
+		}
+	},
 
 	"expectedResponse": {
-		"_extends_": "Common_404_Response",
+		"_extends_": "Common_403_Response",
 		"headers": {
 			"Content-Length": "[[ANYTHING_PRESENT]]",
 			"Content-Encoding": "gzip"
 		},
 		"body": {
-			"exception": "uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException",
-			"message": "[[ANYTHING_PRESENT]]",
-			"details": null,
-			"callbackErrors": null,
-			"callbackWarnings": null
+			"message": "Access Denied"
 		}
 	}
 }
