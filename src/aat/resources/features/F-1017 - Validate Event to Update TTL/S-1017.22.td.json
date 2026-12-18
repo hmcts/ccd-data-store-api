@@ -2,7 +2,7 @@
   "_guid_": "S-1017.22",
   "_extends_": "MidEvent_v1Ext_Citizen__PositiveResponse_Base",
 
-  "title": "Trigger a mid event callback that changes TTL.Suspended (No -> NO). Mid Event is invoked on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1",
+  "title": "Citizen validation with TTL.Suspended set to No returns only TextField on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1",
 
   "prerequisites" : [ {
     "Token_Creation": "F-1017_UpdateCase_TTLCaseType_updateWithMidEventTTLToUpper_PreRequisiteCitizen_TokenCreation"
@@ -13,15 +13,13 @@
     "a caseworker with an active profile in CCD",
     "access to manage TTL properties",
 
-    "contains a case Id that has just been created as in CreateCase_TTLCaseType_PreRequisiteCitizen",
-    "contains an event token for the case just created above",
-    "has a TTLIncrement of 20 days configured",
-    "is configured to trigger a mid event callback that changes the TTL.OverrideTTL value (null -> missing)",
-    "is configured to trigger a mid event callback that changes the TTL.Suspended value (No -> NO)",
+    "contains an event token for the newly created case",
+    "uses the updateWithMidEventTTLToUpper event",
+    "sets TTL.SystemTTL to 20 days from today",
+    "sets TTL.Suspended to No and TTL.OverrideTTL to null",
 
-    "contains the TTL.SystemTTL for the case, that has been set to 20 days from today",
-    "does not contain the TTL.OverrideTTL as removed by callback (null -> missing)",
-    "contains the adjusted TTL.Suspended from the callback (No -> NO)"
+    "contains data.TextField",
+    "does not contain data.TTL"
   ],
 
   "users": {
