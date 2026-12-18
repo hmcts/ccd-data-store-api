@@ -16,8 +16,6 @@
         "ccd-test-definitions",
         "befta-fw"
       ],
-      "matchCurrentValue": "!/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
-      "enabled": false,
       "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
       "prPriority": 100,
       "schedule": ["at any time"],
