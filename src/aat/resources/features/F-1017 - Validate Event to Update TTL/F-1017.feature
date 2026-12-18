@@ -260,11 +260,14 @@ Feature: F-1017: Validate Event to Update TTL
 
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-#  #CCD-3535 & #CCD-3562: Trigger a mid-event callback that makes permitted changes to the TTL values: v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
+#  #CCD-3535 & #CCD-3562: Citizen validation on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
+#  Citizens cannot read TTL. The positive scenarios check which fields the citizen receives.
+#  CitizenTtlValidationIT verifies the callback request and the processed TTL before access filtering.
+#  S-1017.11 to .13 and S-1017.31 to .33 check Suspended and OverrideTTL. S-1017.15 and S-1017.35 check TTL preservation.
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
     @S-1017.21 #CCD-3535
-    Scenario: Trigger a mid event callback that changes TTL.Suspended (null -> missing). Mid Event is invoked on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
+    Scenario: Citizen validation with TTL.Suspended set to null returns only TextField on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
       Given a user with [an active profile in CCD]
         And a user with [a caseworker with an active profile in CCD]
         And a user with [access to manage TTL properties]
@@ -273,20 +276,19 @@ Feature: F-1017: Validate Event to Update TTL
         And a successful call [to set TTL properties for a case] as in [UpdateCase_TTLCaseType_manageCaseTTL_SuspenedNull_PreRequisiteCitizen]
 
        When a request is prepared with appropriate values
-        And the request [contains a case Id that has just been created as in CreateCase_TTLCaseType_PreRequisiteCitizen]
-        And the request [contains an event token for the case just created above]
-        And the request [has a TTLIncrement of 20 days configured]
-        And the request [is configured to trigger a mid event callback that changes the TTL.Suspended value (null -> missing)]
+        And the request [contains an event token for the newly created case]
+        And the request [uses the updateWithMidEventTTLToUpper event]
+        And the request [sets TTL.SystemTTL to 20 days from today]
+        And the request [sets TTL.Suspended to null and provides an override date]
         And it is submitted to call the [validation of a set of fields as Citizen (v1_ext citizen)] operation of [CCD Data Store]
 
        Then a positive response is received
         And the response has all other details as expected
-        And the response [contains the TTL.SystemTTL for the case, that has been set to 20 days from today]
-        And the response [contains the TTL.OverrideTTL from the previouse data]
-        And the response [does not contain the TTL.Suspended as removed by callback (null -> missing)]
+        And the response [contains data.TextField]
+        And the response [does not contain data.TTL]
 
     @S-1017.22 #CCD-3535
-    Scenario: Trigger a mid event callback that changes TTL.Suspended (No -> NO). Mid Event is invoked on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
+    Scenario: Citizen validation with TTL.Suspended set to No returns only TextField on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
       Given a user with [an active profile in CCD]
         And a user with [a caseworker with an active profile in CCD]
         And a user with [access to manage TTL properties]
@@ -295,21 +297,19 @@ Feature: F-1017: Validate Event to Update TTL
         And a successful call [to set TTL properties for a case] as in [UpdateCase_TTLCaseType_manageCaseTTL_SuspenedNo_PreRequisiteCitizen]
 
        When a request is prepared with appropriate values
-        And the request [contains a case Id that has just been created as in CreateCase_TTLCaseType_PreRequisiteCitizen]
-        And the request [contains an event token for the case just created above]
-        And the request [has a TTLIncrement of 20 days configured]
-        And the request [is configured to trigger a mid event callback that changes the TTL.OverrideTTL value (null -> missing)]
-        And the request [is configured to trigger a mid event callback that changes the TTL.Suspended value (No -> NO)]
+        And the request [contains an event token for the newly created case]
+        And the request [uses the updateWithMidEventTTLToUpper event]
+        And the request [sets TTL.SystemTTL to 20 days from today]
+        And the request [sets TTL.Suspended to No and TTL.OverrideTTL to null]
         And it is submitted to call the [validation of a set of fields as Citizen (v1_ext citizen)] operation of [CCD Data Store]
 
        Then a positive response is received
         And the response has all other details as expected
-        And the response [contains the TTL.SystemTTL for the case, that has been set to 20 days from today]
-        And the response [does not contain the TTL.OverrideTTL as removed by callback (null -> missing)]
-        And the response [contains the adjusted TTL.Suspended from the callback (No -> NO)]
+        And the response [contains data.TextField]
+        And the response [does not contain data.TTL]
 
     @S-1017.23 #CCD-3535
-    Scenario: Trigger a mid event callback that changes TTL.Suspended (Yes -> YES). Mid Event is invoked on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
+    Scenario: Citizen validation with TTL.Suspended set to Yes returns only TextField on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
       Given a user with [an active profile in CCD]
         And a user with [a caseworker with an active profile in CCD]
         And a user with [access to manage TTL properties]
@@ -318,35 +318,34 @@ Feature: F-1017: Validate Event to Update TTL
         And a successful call [to set TTL properties for a case] as in [UpdateCase_TTLCaseType_manageCaseTTL_SuspenedYes_PreRequisiteCitizen]
 
        When a request is prepared with appropriate values
-        And the request [contains a case Id that has just been created as in CreateCase_TTLCaseType_PreRequisiteCitizen]
-        And the request [contains an event token for the case just created above]
-        And the request [has a TTLIncrement of 20 days configured]
-        And the request [is configured to trigger a mid event callback that changes the TTL.OverrideTTL value (null -> missing)]
-        And the request [is configured to trigger a mid event callback that changes the TTL.Suspended value (Yes -> YES)]
+        And the request [contains an event token for the newly created case]
+        And the request [uses the updateWithMidEventTTLToUpper event]
+        And the request [sets TTL.SystemTTL to 20 days from today]
+        And the request [sets TTL.Suspended to Yes and TTL.OverrideTTL to null]
         And it is submitted to call the [validation of a set of fields as Citizen (v1_ext citizen)] operation of [CCD Data Store]
 
        Then a positive response is received
         And the response has all other details as expected
-        And the response [contains the TTL.SystemTTL for the case, that has been set to 20 days from today]
-        And the response [does not contain the TTL.OverrideTTL as removed by callback (null -> missing)]
-        And the response [contains the adjusted TTL.Suspended from the callback (Yes -> YES)]
+        And the response [contains data.TextField]
+        And the response [does not contain data.TTL]
 
 
     @S-1017.25 #CCD-3562
-    Scenario: Trigger a mid event callback that has TTL missing. Mid Event is invoked on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
+    Scenario: Citizen validation for updateWithMidEventTTLMissing returns only TextField on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
       Given a user with [an active profile in CCD]
         And a successful call [to create a case] as in [CreateCase_TTLCaseType_PreRequisiteCitizen]
 
        When a request is prepared with appropriate values
-        And the request [contains a case Id that has just been created as in CreateCase_TTLCaseType_PreRequisiteCitizen]
-        And the request [contains an event token for the case just created above]
-        And the request [has a TTLIncrement of 20 days configured]
-        And the request [is configured to trigger a mid event callback that responds with TTL missing]
+        And the request [contains an event token for the newly created case]
+        And the request [uses the updateWithMidEventTTLMissing event]
+        And the request [sets TTL.SystemTTL to 20 days from today]
+        And the request [sets TTL.Suspended to No and TTL.OverrideTTL to null]
         And it is submitted to call the [validation of a set of fields as Citizen (v1_ext citizen)] operation of [CCD Data Store]
 
        Then a positive response is received
         And the response has all other details as expected
-        And the response [contains the TTL.SystemTTL for the case, that has been set to 20 days from today]
+        And the response [contains data.TextField]
+        And the response [does not contain data.TTL]
 
     @S-1017.26 #CCD-3562
     Scenario: Trigger a mid event callback that changes TTL set to null. Mid Event is invoked on v1_external#/citizen/case-details-endpoint/validateCaseDetailsUsingPOST_1
