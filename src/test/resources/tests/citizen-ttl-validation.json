@@ -1,0 +1,51 @@
+{
+  "id": "FT_TTL_v2",
+  "name": "Citizen TTL validation",
+  "version": {"number": 1},
+  "jurisdiction": {"id": "BEFTA_MASTER"},
+  "security_classification": "PUBLIC",
+  "acls": [
+    {"role": "citizen", "create": true, "read": true, "update": true, "delete": true}
+  ],
+  "states": [],
+  "events": [
+    {
+      "id": "updateWithMidEventTTLToUpper",
+      "acls": [{"role": "citizen", "create": true, "read": true, "update": true, "delete": true}],
+      "case_fields": [
+        {"case_field_id": "TextField", "display_context": "OPTIONAL"},
+        {"case_field_id": "TTL", "display_context": "OPTIONAL"}
+      ]
+    },
+    {
+      "id": "updateWithMidEventTTLMissing",
+      "acls": [{"role": "citizen", "create": true, "read": true, "update": true, "delete": true}],
+      "case_fields": [
+        {"case_field_id": "TextField", "display_context": "OPTIONAL"},
+        {"case_field_id": "TTL", "display_context": "OPTIONAL"}
+      ]
+    }
+  ],
+  "case_fields": [
+    {
+      "id": "TextField",
+      "field_type": {"id": "Text", "type": "Text"},
+      "security_classification": "PUBLIC",
+      "acls": [{"role": "citizen", "create": true, "read": true, "update": true, "delete": true}]
+    },
+    {
+      "id": "TTL",
+      "security_classification": "PUBLIC",
+      "acls": [{"role": "caseworker-befta_master", "read": true}],
+      "field_type": {
+        "id": "TTL",
+        "type": "Complex",
+        "complex_fields": [
+          {"id": "SystemTTL", "field_type": {"id": "Date", "type": "Date"}, "security_classification": "PUBLIC"},
+          {"id": "OverrideTTL", "field_type": {"id": "Date", "type": "Date"}, "security_classification": "PUBLIC"},
+          {"id": "Suspended", "field_type": {"id": "YesOrNo", "type": "YesOrNo"}, "security_classification": "PUBLIC"}
+        ]
+      }
+    }
+  ]
+}
