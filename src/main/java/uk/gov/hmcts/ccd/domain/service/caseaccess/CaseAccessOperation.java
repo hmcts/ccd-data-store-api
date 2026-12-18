@@ -22,10 +22,12 @@ import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.std.CaseAssignedUserRole;
 import uk.gov.hmcts.ccd.domain.model.std.CaseAssignedUserRoleWithOrganisation;
 import uk.gov.hmcts.ccd.domain.model.std.SupplementaryDataUpdateRequest;
-import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.RoleAssignmentService;
-import uk.gov.hmcts.ccd.domain.service.supplementarydata.SupplementaryDataUpdateOperation;
 import uk.gov.hmcts.ccd.domain.service.common.NewCaseUtils;
+import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.RoleAssignmentService;
+import uk.gov.hmcts.ccd.domain.service.getcase.GetCaseOperation;
+import uk.gov.hmcts.ccd.domain.service.supplementarydata.SupplementaryDataUpdateOperation;
 import uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException;
+import uk.gov.hmcts.ccd.endpoint.exceptions.ForbiddenException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.InvalidCaseRoleException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ServiceException;
 import uk.gov.hmcts.ccd.v2.external.domain.CaseUser;
@@ -54,6 +56,7 @@ public class CaseAccessOperation {
     private final SupplementaryDataUpdateOperation supplementaryDataUpdateOperation;
     private final RoleAssignmentService roleAssignmentService;
     private final ApplicationParams applicationParams;
+    private final GetCaseOperation authorisedGetCaseOperation;
 
     public CaseAccessOperation(final @Qualifier(CachedCaseUserRepository.QUALIFIER)
                                    CaseUserRepository caseUserRepository,
@@ -63,7 +66,8 @@ public class CaseAccessOperation {
                                @Qualifier("default") SupplementaryDataRepository supplementaryDataRepository,
                                @Qualifier("default") SupplementaryDataUpdateOperation supplementaryDataUpdateOperation,
                                RoleAssignmentService roleAssignmentService,
-                               ApplicationParams applicationParams) {
+                               ApplicationParams applicationParams,
+                               @Qualifier("authorised") GetCaseOperation authorisedGetCaseOperation) {
 
         this.caseUserRepository = caseUserRepository;
         this.caseDetailsRepository = caseDetailsRepository;
@@ -72,6 +76,7 @@ public class CaseAccessOperation {
         this.supplementaryDataUpdateOperation = supplementaryDataUpdateOperation;
         this.roleAssignmentService = roleAssignmentService;
         this.applicationParams = applicationParams;
+        this.authorisedGetCaseOperation = authorisedGetCaseOperation;
     }
 
     @Transactional
@@ -80,6 +85,7 @@ public class CaseAccessOperation {
             Long.valueOf(caseReference));
 
         final CaseDetails caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
+        verifyCallerCanAccessCase(caseReference);
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
             List<CaseAssignedUserRole> currentRoles
@@ -100,6 +106,7 @@ public class CaseAccessOperation {
         final Optional<CaseDetails> maybeCase = caseDetailsRepository.findByReference(jurisdictionId,
             Long.valueOf(caseReference));
         final CaseDetails caseDetails = maybeCase.orElseThrow(() -> new CaseNotFoundException(caseReference));
+        verifyCallerCanAccessCase(caseReference);
 
         if (applicationParams.getEnableAttributeBasedAccessControl()) {
             RoleAssignmentsDeleteRequest deleteRequest = RoleAssignmentsDeleteRequest.builder()
@@ -111,6 +118,12 @@ public class CaseAccessOperation {
         }
         if (applicationParams.getEnableCaseUsersDbSync()) {
             caseUserRepository.revokeAccess(Long.valueOf(caseDetails.getId()), userId, CREATOR.getRole());
+        }
+    }
+
+    private void verifyCallerCanAccessCase(String caseReference) {
+        if (authorisedGetCaseOperation.execute(caseReference).isEmpty()) {
+            throw new ForbiddenException();
         }
     }
 

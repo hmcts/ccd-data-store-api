@@ -30,8 +30,10 @@ import uk.gov.hmcts.ccd.domain.model.std.CaseAssignedUserRoleWithOrganisation;
 import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.RoleAssignmentCategoryService;
 import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.RoleAssignmentService;
 import uk.gov.hmcts.ccd.domain.service.common.NewCaseUtils;
+import uk.gov.hmcts.ccd.domain.service.getcase.GetCaseOperation;
 import uk.gov.hmcts.ccd.domain.service.supplementarydata.SupplementaryDataUpdateOperation;
 import uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException;
+import uk.gov.hmcts.ccd.endpoint.exceptions.ForbiddenException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.InvalidCaseRoleException;
 import uk.gov.hmcts.ccd.v2.external.domain.CaseUser;
 
@@ -108,6 +110,9 @@ class CaseAccessOperationTest {
     private ApplicationParams applicationParams;
 
     @Mock
+    private GetCaseOperation authorisedGetCaseOperation;
+
+    @Mock
     private RoleAssignmentCategoryService roleAssignmentCategoryService;
 
     @Mock
@@ -120,6 +125,7 @@ class CaseAccessOperationTest {
     void setUp() {
         configureCaseRepository(JURISDICTION);
         when(applicationParams.getEnableCaseUsersDbSync()).thenReturn(true);
+        when(authorisedGetCaseOperation.execute(anyString())).thenReturn(Optional.of(new CaseDetails()));
 
         doAnswer(invocation -> {
             String caseReference = invocation.getArgument(0);
@@ -165,6 +171,19 @@ class CaseAccessOperationTest {
                 () -> verify(caseUserRepository).grantAccess(CASE_ID, USER_ID, CREATOR.getRole()),
                 () -> verifyNoInteractions(roleAssignmentService)
             );
+        }
+
+        @Test
+        @DisplayName("should not grant access when caller cannot access the case")
+        void shouldNotGrantAccessWhenCallerCannotAccessCase() {
+            when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
+            when(authorisedGetCaseOperation.execute(CASE_REFERENCE.toString())).thenReturn(Optional.empty());
+
+            assertThrows(ForbiddenException.class,
+                () -> caseAccessOperation.grantAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID));
+
+            verify(authorisedGetCaseOperation).execute(CASE_REFERENCE.toString());
+            verifyNoInteractions(roleAssignmentService, caseUserRepository);
         }
 
         @Test
@@ -553,6 +572,19 @@ class CaseAccessOperationTest {
                 () -> verify(caseUserRepository).revokeAccess(CASE_ID, USER_ID, CREATOR.getRole()),
                 () -> verifyNoInteractions(roleAssignmentService)
             );
+        }
+
+        @Test
+        @DisplayName("should not revoke access when caller cannot access the case")
+        void shouldNotRevokeAccessWhenCallerCannotAccessCase() {
+            when(applicationParams.getEnableAttributeBasedAccessControl()).thenReturn(true);
+            when(authorisedGetCaseOperation.execute(CASE_REFERENCE.toString())).thenReturn(Optional.empty());
+
+            assertThrows(ForbiddenException.class,
+                () -> caseAccessOperation.revokeAccess(JURISDICTION, CASE_REFERENCE.toString(), USER_ID));
+
+            verify(authorisedGetCaseOperation).execute(CASE_REFERENCE.toString());
+            verifyNoInteractions(roleAssignmentService, caseUserRepository);
         }
 
         @Test

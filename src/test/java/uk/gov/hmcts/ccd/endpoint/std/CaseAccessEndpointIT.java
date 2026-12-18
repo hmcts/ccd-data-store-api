@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,13 +47,18 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
 
     private static final String JURISDICTION = "PROBATE";
     private static final String CASE_TYPE = "TestAddressBookCase";
+    private static final String CASE_TYPE_NO_READ = "TestAddressBookCaseNoReadCaseTypeAccess";
     private static final String USER_ID = "123";
     private static final String CASE_ID = "1504259907353529";
+    private static final String CASE_ID_NO_READ = "1504259907353610";
+    private static final long CASE_DATA_ID_NO_READ = 9L;
     private static final String ASSIGNMENT = "assignment1";
     protected static final String CASE_ROLE = "[CREATOR]";
 
     @Inject
     private WebApplicationContext wac;
+    @Inject
+    private JdbcTemplate jdbcTemplate;
     private MockMvc mockMvc;
     @MockitoSpyBean
     private AuditRepository auditRepository;
@@ -72,6 +78,11 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
             .willReturn(okJson(mapper.writeValueAsString(userInfo)).withStatus(200)));
         stubFor(WireMock.get(urlMatching("/api/v1/users/.*"))
             .willReturn(okJson(mapper.writeValueAsString(userInfo)).withStatus(200)));
+
+        if (applicationParams.getEnableAttributeBasedAccessControl()) {
+            stubFor(WireMock.get(urlMatching("/am/role-assignments/actors/" + uidNoEventAccess))
+                .willReturn(okJson(emptyRoleAssignmentResponseJson()).withStatus(200)));
+        }
     }
 
     @Test
@@ -190,6 +201,33 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
 
         mockMvc.perform(delete(url))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_cases.sql"})
+    public void shouldDenyGrantWhenCallerCannotReadCaseType() throws Exception {
+        final String url = restrictedCaseUsersUrl() + "/users";
+
+        mockMvc.perform(post(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(mapper.writeValueAsString(new UserId(USER_ID))))
+            .andExpect(status().isForbidden());
+
+        assertThat(caseUserCount(USER_ID)).isZero();
+    }
+
+    @Test
+    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {
+        "classpath:sql/insert_cases.sql",
+        "classpath:sql/insert_case_user_for_case_access_authorization.sql"
+    })
+    public void shouldDenyRevokeWhenCallerCannotReadCaseType() throws Exception {
+        final String url = restrictedCaseUsersUrl() + "/users/" + USER_ID;
+
+        mockMvc.perform(delete(url))
+            .andExpect(status().isForbidden());
+
+        assertThat(caseUserCount(USER_ID)).isEqualTo(1);
     }
 
     @Test
@@ -326,6 +364,17 @@ public class CaseAccessEndpointIT extends WireMockBaseTest {
         mockMvc.perform(delete(url))
             .andExpect(status().isNoContent())
             .andReturn();
+    }
+
+    private String restrictedCaseUsersUrl() {
+        return "/caseworkers/0/jurisdictions/" + JURISDICTION + "/case-types/" + CASE_TYPE_NO_READ
+            + "/cases/" + CASE_ID_NO_READ;
+    }
+
+    private int caseUserCount(String userId) {
+        return jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM case_users WHERE case_data_id = ? AND user_id = ? AND case_role = ?",
+            Integer.class, CASE_DATA_ID_NO_READ, userId, CASE_ROLE);
     }
 
     private void grantAccess() throws Exception {
