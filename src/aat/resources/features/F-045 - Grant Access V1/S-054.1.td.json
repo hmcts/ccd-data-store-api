@@ -1,0 +1,35 @@
+{
+	"_guid_": "S-054.1",
+	"_extends_": "F-045_Test_Data_Base",
+	"title": "must return 403 when a citizen tries to grant case access",
+
+	"specs": [
+		"an active profile in CCD",
+		"testUser - with an active profile in CCD",
+		"uses the id of the case just created",
+		"has the 403 return code"
+	],
+
+	"request": {
+		"pathVariables": {
+			"uid": "citizen-user",
+			"cid": "[[DEFAULT_AUTO_VALUE]]"
+		}
+	},
+	"users": {
+		"invokingUser": {
+			"_extends_": "BeftaCitizen2"
+		}
+	},
+
+	"expectedResponse": {
+		"_extends_": "Common_403_Response",
+		"headers": {
+			"Content-Length": "[[ANYTHING_PRESENT]]",
+			"Content-Encoding": "gzip"
+		},
+		"body": {
+			"message": "Access Denied"
+		}
+	}
+}
