@@ -1,0 +1,58 @@
+{
+  "_guid_": "F-1033_CreateSourceCase",
+  "_extends_": "Case_Creation_Data_Base",
+  "title": "Create a case containing the link to be migrated",
+  "specs": [
+    "to create a case with a case link"
+  ],
+  "prerequisites": [
+    {
+      "Token_Creation": "F-1033_GetCreateToken"
+    }
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "BeftaMasterCaseworker"
+    }
+  },
+  "request": {
+    "pathVariables": {
+      "jid": "BEFTA_MASTER",
+      "ctid": "FT_CaseLinkMigration"
+    },
+    "body": {
+      "data": {
+        "CaseLinkField": {
+          "CaseReference": "${}${[scenarioContext][siblingContexts][F-1019_CreateCasePreRequisiteCaseworkerBase][testData][actualResponse][body][id]}"
+        }
+      },
+      "event": {
+        "id": "createCaseCaseLinks"
+      },
+      "security_classification": "PUBLIC",
+      "event_token": "${[scenarioContext][childContexts][Token_Creation][testData][actualResponse][body][token]}",
+      "ignore_warning": true
+    }
+  },
+  "expectedResponse": {
+    "body": {
+      "jurisdiction": "BEFTA_MASTER",
+      "state": "CaseCreated",
+      "case_type_id": "FT_CaseLinkMigration",
+      "supplementary_data": null,
+      "case_data": {
+        "CaseLinkField": {
+          "CaseReference": "${}${[scenarioContext][siblingContexts][F-1019_CreateCasePreRequisiteCaseworkerBase][testData][actualResponse][body][id]}"
+        }
+      },
+      "data_classification": {
+        "CaseLinkField": {
+          "classification": "PUBLIC",
+          "value": {
+            "CaseReference": "PUBLIC"
+          }
+        }
+      }
+    }
+  }
+}

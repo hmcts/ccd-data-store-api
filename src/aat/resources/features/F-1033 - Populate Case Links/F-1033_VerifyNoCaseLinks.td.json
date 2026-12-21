@@ -1,0 +1,24 @@
+{
+  "_guid_": "F-1033_VerifyNoCaseLinks",
+  "_extends_": "Verify_Case_Links_Base",
+  "title": "Verify the case link is missing before migration",
+  "specs": [
+    "to verify the stored case link is missing"
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "BeftaMasterCaseworker"
+    }
+  },
+  "request": {
+    "pathVariables": {
+      "cid": "${[scenarioContext][siblingContexts][F-1033_CreateSourceCase][testData][actualResponse][body][id]}"
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "body": {
+      "CaseLinks": []
+    }
+  }
+}

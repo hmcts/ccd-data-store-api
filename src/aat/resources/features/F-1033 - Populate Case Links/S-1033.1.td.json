@@ -1,0 +1,35 @@
+{
+  "_guid_": "S-1033.1",
+  "title": "Restore a missing case link for a single case",
+  "productName": "CCD Data Store",
+  "operationName": "Populate case links",
+  "method": "POST",
+  "uri": "/migration/populateCaseLinks",
+  "specs": [
+    "an active profile in CCD",
+    "selects only the case with the missing link"
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "BeftaMasterCaseworker"
+    }
+  },
+  "request": {
+    "headers": {
+      "_extends_": "Common_Request_Headers"
+    },
+    "body": {
+      "caseTypeId": "${[scenarioContext][childContexts][F-1033_CreateSourceCase][testData][actualResponse][body][case_type_id]}",
+      "jurisdictionId": "${[scenarioContext][childContexts][F-1033_CreateSourceCase][testData][actualResponse][body][jurisdiction]}",
+      "caseDataId": "${[scenarioContext][childContexts][F-1033_RemoveCaseLinks][testData][actualResponse][body][caseDataId]}",
+      "numRecords": 1
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "body": {
+      "recordCount": 1,
+      "finalRecordId": "${[scenarioContext][childContexts][F-1033_RemoveCaseLinks][testData][actualResponse][body][caseDataId]}"
+    }
+  }
+}

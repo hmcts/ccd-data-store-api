@@ -1,0 +1,21 @@
+[
+  {
+    "LiveFrom": "01/01/2017",
+    "LiveTo": "",
+    "CaseTypeID": "FT_CaseLinkMigration",
+    "ID": "CaseLinkField",
+    "Label": "Case Link Field",
+    "HintText": "",
+    "FieldType": "CaseLink",
+    "CategoryID": "",
+    "FieldTypeParameter": "",
+    "RegularExpression": "",
+    "SecurityClassification": "Public",
+    "Min": "",
+    "Max": "",
+    "DefaultHidden": "No",
+    "Searchable": "",
+    "FieldShowCondition": "",
+    "TabShowCondition": ""
+  }
+]
