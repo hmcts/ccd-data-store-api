@@ -217,7 +217,10 @@ public class CallbackService {
             }
 
             httpHeaders.add(context, request.getAttribute(context).toString());
-            request.removeAttribute(context);
+            // Keep the latest client context available for the final HTTP response.
+            if (!CLIENT_CONTEXT.equalsIgnoreCase(context)) {
+                request.removeAttribute(context);
+            }
         } else if (null != request.getHeader(context)) {
             httpHeaders.add(context, request.getHeader(context));
         }
