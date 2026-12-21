@@ -1,7 +1,6 @@
 package uk.gov.hmcts.ccd.v2.external.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,7 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import uk.gov.hmcts.ccd.domain.model.callbacks.StartEventResult;
 import uk.gov.hmcts.ccd.domain.service.common.UIDService;
-import uk.gov.hmcts.ccd.domain.service.startevent.StartEventOperation;
+import uk.gov.hmcts.ccd.domain.service.startevent.AuthorisedStartEventOperation;
 import uk.gov.hmcts.ccd.endpoint.exceptions.BadRequestException;
 import uk.gov.hmcts.ccd.v2.V2;
 import uk.gov.hmcts.ccd.v2.external.resource.StartEventResource;
@@ -28,12 +27,12 @@ import static uk.gov.hmcts.ccd.v2.V2.Error.EVENT_TRIGGER_NOT_FOUND;
 public class StartEventController {
     private static final String ERROR_CASE_ID_INVALID = "Case ID is not valid";
 
-    private final StartEventOperation startEventOperation;
+    private final AuthorisedStartEventOperation startEventOperation;
     private final UIDService caseReferenceService;
 
     @Autowired
     public StartEventController(
-        @Qualifier("authorised") final StartEventOperation startEventOperation,
+        final AuthorisedStartEventOperation startEventOperation,
         UIDService caseReferenceService
     ) {
         this.startEventOperation = startEventOperation;
@@ -124,9 +123,8 @@ public class StartEventController {
             throw new BadRequestException(ERROR_CASE_ID_INVALID);
         }
 
-        final StartEventResult startEventResult = this.startEventOperation.triggerStartForCase(caseId,
-                                                                                                 eventId,
-                                                                                                 ignoreWarning);
+        final StartEventResult startEventResult = this.startEventOperation
+            .triggerStartForCaseWithEventPermission(caseId, eventId, ignoreWarning);
 
         return ResponseEntity.ok(new StartEventResource(startEventResult, ignoreWarning, true));
     }

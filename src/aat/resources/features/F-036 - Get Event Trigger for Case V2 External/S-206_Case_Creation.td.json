@@ -1,0 +1,14 @@
+{
+  "_guid_": "S-206_Case_Creation",
+  "_extends_": "F-109-Befta_Jurisdiction3_Case_Type1_Creation",
+  "users": {
+    "invokingUser": {
+      "password": "[[$CCD_BEFTA_CASEWORKER_3_PWD]]"
+    }
+  },
+  "request": {
+    "body": {
+      "event_token": "${[scenarioContext][parentContext][childContexts][S-206_Case_Creation_Token_Creation][testData][actualResponse][body][token]}"
+    }
+  }
+}

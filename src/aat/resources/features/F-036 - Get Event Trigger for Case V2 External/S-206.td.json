@@ -9,8 +9,15 @@
 		"contains HTTP 422 Unprocessable Entity"
 	],
 
+	"users": {
+		"invokingUser": {
+			"_extends_": "BeftaCaseworker3"
+		}
+	},
+
 	"request": {
 		"pathVariables": {
+			"caseId": "${[scenarioContext][childContexts][S-206_Case_Creation][testData][actualResponse][body][id]}",
 			"triggerId": "EVENT_D"
 		}
 	},
@@ -23,7 +30,7 @@
 		"body" : {
 			"exception" : "uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException",
 			"timestamp" : "[[ANYTHING_PRESENT]]",
-			"message" : "The case status did not qualify for the event",
+			"message" : "The user does not have permission to start this event",
 			"path" : "[[ANYTHING_PRESENT]]",
 			"details" : null,
 			"callbackErrors" : null,

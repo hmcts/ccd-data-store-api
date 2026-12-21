@@ -23,7 +23,7 @@ import org.springframework.http.ResponseEntity;
 import uk.gov.hmcts.ccd.domain.model.callbacks.StartEventResult;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.service.common.UIDService;
-import uk.gov.hmcts.ccd.domain.service.startevent.StartEventOperation;
+import uk.gov.hmcts.ccd.domain.service.startevent.AuthorisedStartEventOperation;
 import uk.gov.hmcts.ccd.endpoint.exceptions.BadRequestException;
 import uk.gov.hmcts.ccd.v2.external.resource.StartEventResource;
 
@@ -38,7 +38,7 @@ class StartEventControllerTest {
     private static final JsonNodeFactory JSON_NODE_FACTORY = new JsonNodeFactory(false);
 
     @Mock
-    private StartEventOperation startEventOperation;
+    private AuthorisedStartEventOperation startEventOperation;
 
     @Mock
     private UIDService caseReferenceService;
@@ -63,7 +63,7 @@ class StartEventControllerTest {
 
         when(startEventOperation.triggerStartForCaseType(CASE_TYPE_ID, EVENT_TRIGGER_ID, IGNORE_WARNING))
             .thenReturn(startEventResult);
-        when(startEventOperation.triggerStartForCase(CASE_ID, EVENT_TRIGGER_ID, IGNORE_WARNING))
+        when(startEventOperation.triggerStartForCaseWithEventPermission(CASE_ID, EVENT_TRIGGER_ID, IGNORE_WARNING))
             .thenReturn(startEventResult);
         when(caseReferenceService.validateUID(CASE_ID)).thenReturn(true);
     }
@@ -121,7 +121,7 @@ class StartEventControllerTest {
         @Test
         @DisplayName("should propagate exception from downstream operation")
         void shouldPropagateExceptionFromOperationWhenThrown() {
-            when(startEventOperation.triggerStartForCase(CASE_ID, EVENT_TRIGGER_ID, IGNORE_WARNING))
+            when(startEventOperation.triggerStartForCaseWithEventPermission(CASE_ID, EVENT_TRIGGER_ID, IGNORE_WARNING))
                 .thenThrow(RuntimeException.class);
 
             assertThrows(Exception.class, () ->
