@@ -44,7 +44,7 @@ public class AuthorisedGetEventsOperation implements GetEventsOperation {
     @Override
     public List<AuditEvent> getEvents(CaseDetails caseDetails) {
         final List<AuditEvent> events = getEventsOperation.getEvents(caseDetails);
-        return secureEvents(caseDetails.getCaseTypeId(), caseDetails.getId(), events);
+        return secureEvents(caseDetails.getCaseTypeId(), caseDetails.getReferenceAsString(), events);
     }
 
     @Override
