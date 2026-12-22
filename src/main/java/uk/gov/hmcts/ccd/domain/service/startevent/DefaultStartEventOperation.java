@@ -34,7 +34,6 @@ import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
 
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -138,7 +137,8 @@ public class DefaultStartEventOperation implements IsolatedStartEventOperation<S
                 !eventTriggerService.isPreStateValid(stored.getState(), caseEventDefinition),
                 caseReference, eventId, stored.getState());
 
-        CaseDetails caseDetails = prepareCaseData(caseEventDefinition, stored, caseTypeDefinition, useCopy);
+        CaseDetails caseDetails = useCopy ? copyForStart(stored) : stored;
+        mergeDefaultValueAndNullifyByDefault(caseEventDefinition, caseDetails, caseTypeDefinition);
 
         // update TTL in data
         Map<String, JsonNode> caseDataWithTtl = timeToLiveService.updateCaseDetailsWithTTL(
@@ -163,43 +163,13 @@ public class DefaultStartEventOperation implements IsolatedStartEventOperation<S
         return buildStartEventTrigger(eventId, eventToken, caseDetails);
     }
 
-    private CaseDetails prepareCaseData(CaseEventDefinition event, CaseDetails stored,
-                                        CaseTypeDefinition caseType, boolean useCopy) {
-        Map<String, JsonNode> defaults = caseService.buildJsonFromCaseFieldsWithDefaultValue(event.getCaseFields());
-        Map<String, JsonNode> nullifications = caseService
-            .buildJsonFromCaseFieldsWithNullifyByDefault(caseType, event.getCaseFields());
-        // Permission-checked starts must keep all callback changes off the cached case.
-        CaseDetails details = useCopy ? copyForStart(stored, defaults, nullifications) : stored;
-        if (!defaults.isEmpty()) {
-            mergeDataAndClassificationForNewFields(defaults, details, caseType);
-        }
-        if (!nullifications.isEmpty()) {
-            mergeDataAndClassificationForNewFields(nullifications, details, caseType);
-        }
-        if (useCopy) {
-            preserveTokenFieldOrder(stored, details);
-        }
-        return details;
-    }
-
-    private CaseDetails copyForStart(CaseDetails stored, Map<String, JsonNode> defaults,
-                                     Map<String, JsonNode> nullifications) {
+    // The permission check has already cached the original case. Never stage event data on that object.
+    private CaseDetails copyForStart(CaseDetails stored) {
         try {
             CaseDetails copy = stored.shallowClone();
-            Map<String, JsonNode> data = new LinkedHashMap<>();
-            // Only object merges mutate nested nodes. TTL, classification and callback processing replace values.
-            ofNullable(stored.getData()).orElseGet(Map::of).forEach((id, value) -> {
-                if (value == null) {
-                    data.put(id, NullNode.getInstance());
-                } else if (defaults.containsKey(id) || nullifications.containsKey(id)) {
-                    data.put(id, value.deepCopy());
-                } else {
-                    data.put(id, value);
-                }
-            });
-            copy.setData(data);
+            copy.setData(copyFields(ofNullable(stored.getData()).orElseGet(Map::of)));
             if (stored.getDataClassification() != null) {
-                copy.setDataClassification(new LinkedHashMap<>(stored.getDataClassification()));
+                copy.setDataClassification(copyFields(stored.getDataClassification()));
             }
             return copy;
         } catch (CloneNotSupportedException e) {
@@ -207,28 +177,27 @@ public class DefaultStartEventOperation implements IsolatedStartEventOperation<S
         }
     }
 
-    private void preserveTokenFieldOrder(CaseDetails stored, CaseDetails copy) {
-        Map<String, JsonNode> source = stored.getData();
-        if (source == null || source.getClass() != HashMap.class || source.size() == copy.getData().size()) {
-            return;
+    private Map<String, JsonNode> copyFields(Map<String, JsonNode> fields) {
+        // Keep existing field order and append defaults. A legacy HashMap can reorder keys on insertion,
+        // so its serialized case-version may differ. Validation uses entity-version and case-revision.
+        Map<String, JsonNode> copy = LinkedHashMap.newLinkedHashMap(fields.size());
+        fields.forEach((id, value) -> copy.put(id, value == null ? NullNode.getInstance() : value.deepCopy()));
+        return copy;
+    }
+
+    private void mergeDefaultValueAndNullifyByDefault(CaseEventDefinition caseEventDefinition,
+                                                      CaseDetails caseDetails,
+                                                      CaseTypeDefinition caseTypeDefinition) {
+        Map<String, JsonNode> defaultValueData = caseService
+            .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+        if (!defaultValueData.isEmpty()) {
+            mergeDataAndClassificationForNewFields(defaultValueData, caseDetails, caseTypeDefinition);
         }
 
-        // The legacy token hashes fields in iteration order, which depends on the original HashMap capacity.
-        // Keep the request cache on a snapshot while deriving that order, before TTL or callbacks run.
-        Map<String, JsonNode> snapshot = new LinkedHashMap<>(source);
-        stored.setData(snapshot);
-        try {
-            // The copy is insertion-ordered, so new keys appear in the order the merges added them.
-            copy.getData().keySet().forEach(id -> source.putIfAbsent(id, null));
-            Map<String, JsonNode> ordered = new LinkedHashMap<>();
-            source.keySet().forEach(id -> ordered.put(id, copy.getData().get(id)));
-            copy.setData(ordered);
-        } finally {
-            source.keySet().retainAll(snapshot.keySet());
-            // A resize can change iteration order even after removing the new keys.
-            if (java.util.Arrays.equals(snapshot.keySet().toArray(), source.keySet().toArray())) {
-                stored.setData(source);
-            }
+        Map<String, JsonNode> nullifyByDefaultData = caseService
+            .buildJsonFromCaseFieldsWithNullifyByDefault(caseTypeDefinition, caseEventDefinition.getCaseFields());
+        if (!nullifyByDefaultData.isEmpty()) {
+            mergeDataAndClassificationForNewFields(nullifyByDefaultData, caseDetails, caseTypeDefinition);
         }
     }
 
@@ -257,7 +226,7 @@ public class DefaultStartEventOperation implements IsolatedStartEventOperation<S
                                                     final CaseDetails caseDetails) {
         final CaseEventDefinition caseEventDefinition = getCaseEventDefinition(eventId, caseTypeDefinition);
 
-        prepareCaseData(caseEventDefinition, caseDetails, caseTypeDefinition, false);
+        mergeDefaultValueAndNullifyByDefault(caseEventDefinition, caseDetails, caseTypeDefinition);
 
         validateEventTrigger(() ->
                 !eventTriggerService.isPreStateEmpty(caseEventDefinition),

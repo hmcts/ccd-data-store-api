@@ -7,7 +7,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Maps;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,13 +47,13 @@ import uk.gov.hmcts.ccd.infrastructure.RandomKeyGenerator;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -63,6 +65,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -620,37 +623,70 @@ public class DefaultStartEventOperationTest {
             doReturn(Map.of()).when(caseService)
                 .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
 
-            assertMatchingTokenCaseVersions(() -> new LinkedHashMap<>(data));
+            assertMatchingCaseVersions(data, new LinkedHashMap<>(data));
         }
 
         @Test
         void shouldPreserveTokenCaseVersionWhenDefaultsAddFields() {
-            assertMatchingTokenCaseVersions(DefaultStartEventOperationTest::existingCaseData);
+            assertMatchingCaseVersions(existingCaseData(), existingCaseData());
         }
 
         @Test
-        void shouldPreserveTokenCaseVersionWhenAddingDefaultsToPreSizedMap() {
+        void shouldIssueValidTokensWhenAddingDefaultsToPreSizedMap() {
             doReturn(Map.of("C", MAPPER.valueToTree("three"))).when(caseService)
                 .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
-            assertMatchingTokenCaseVersions(() -> {
-                var data = new HashMap<String, JsonNode>(64);
-                data.put("a", MAPPER.valueToTree("one"));
-                data.put("b", MAPPER.valueToTree("two"));
-                return data;
-            });
+            var data = new HashMap<String, JsonNode>(64);
+            data.put("a", MAPPER.valueToTree("one"));
+            data.put("b", MAPPER.valueToTree("two"));
+            var legacy = new HashMap<String, JsonNode>(64);
+            legacy.putAll(data);
+            var expectedOrder = new ArrayList<>(data.keySet());
+            expectedOrder.add("C");
+
+            var result = assertValidRepeatedStarts(data, legacy).result().getCaseDetails().getData();
+            assertEquals("three", result.get("C").asText());
+            assertEquals(expectedOrder, List.copyOf(result.keySet()));
         }
 
         @Test
-        void shouldPreserveCachedOrderWhenADefaultResizesTheMap() {
+        void shouldKeepCachedMapAndIteratorsIntactAcrossRepeatedStarts() {
+            var data = new HashMap<String, JsonNode>();
+            // These twelve keys reorder when the thirteenth key grows a default HashMap.
+            for (String key : "qbcdefghijkl".split("")) {
+                data.put(key, MAPPER.valueToTree(key));
+            }
+            var before = List.copyOf(data.keySet());
+            var iterator = data.keySet().iterator();
             doReturn(Map.of("added", MAPPER.valueToTree("default"))).when(caseService)
                 .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
-            assertMatchingTokenCaseVersions(() -> {
-                var data = new HashMap<String, JsonNode>();
-                for (int i = 0; i < 12; i++) {
-                    data.put("field" + i, MAPPER.valueToTree(i));
-                }
-                return data;
-            });
+            var result = assertValidRepeatedStarts(data, new HashMap<>(data)).result();
+            assertEquals("default", result.getCaseDetails().getData().get("added").asText());
+            assertSame(data, caseDetails.getData());
+            assertEquals(before, List.copyOf(data.keySet()));
+            assertEquals(before.get(0), iterator.next());
+        }
+
+        @Test
+        void shouldIsolateMutableDataAndClassificationInTheResult() {
+            var storedData = MAPPER.createArrayNode().add("original");
+            var storedClassification = MAPPER.createObjectNode().put("classification", "PUBLIC");
+            caseDetails.setData(Map.of("items", storedData));
+            caseDetails.setDataClassification(Map.of("items", storedClassification));
+            doReturn(Map.of()).when(caseService)
+                .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+            doAnswer(returnsFirstArg()).when(timeToLiveService)
+                .updateCaseDetailsWithTTL(anyMap(), eq(caseEventDefinition), eq(caseTypeDefinition));
+            doAnswer(call -> call.getArgument(1)).when(timeToLiveService)
+                .updateCaseDataClassificationWithTTL(anyMap(), anyMap(), eq(caseEventDefinition),
+                    eq(caseTypeDefinition));
+
+            var result = defaultStartEventOperation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE,
+                TEST_EVENT_TRIGGER_ID, IGNORE_WARNING).getCaseDetails();
+            ((ArrayNode) result.getData().get("items")).removeAll();
+            ((ObjectNode) result.getDataClassification().get("items")).removeAll();
+
+            assertEquals(1, storedData.size());
+            assertEquals("PUBLIC", storedClassification.get("classification").asText());
         }
 
         @Test
@@ -658,10 +694,18 @@ public class DefaultStartEventOperationTest {
             caseTypeDefinition.setCaseFieldDefinitions(List.of(newCaseField().withId("TTL").withSC("PUBLIC")
                 .withFieldType(aFieldType().withType("Complex").build()).build()));
 
-            assertMatchingTokenCaseVersions(DefaultStartEventOperationTest::existingCaseData);
+            assertMatchingCaseVersions(existingCaseData(), existingCaseData());
         }
 
-        private void assertMatchingTokenCaseVersions(Supplier<Map<String, JsonNode>> input) {
+        private record StartComparison(StartEventResult result, String version, String legacyVersion) { }
+
+        private void assertMatchingCaseVersions(Map<String, JsonNode> data, Map<String, JsonNode> legacyData) {
+            var comparison = assertValidRepeatedStarts(data, legacyData);
+            assertEquals(comparison.legacyVersion(), comparison.version());
+        }
+
+        private StartComparison assertValidRepeatedStarts(Map<String, JsonNode> data,
+                                                          Map<String, JsonNode> legacyData) {
             var params = mock(ApplicationParams.class);
             doReturn("x".repeat(64)).when(params).getTokenSecret();
             var dataService = new CaseDataService();
@@ -671,20 +715,42 @@ public class DefaultStartEventOperationTest {
             var operation = new DefaultStartEventOperation(tokens, caseDefinitionRepository, caseDetailsRepository,
                 draftGateway, eventTriggerService, caseService, userAuthorisation, callbackInvoker, uidService,
                 dataService, ttl);
-            caseDetails.setData(input.get());
+            caseDetails.setData(data);
+            caseDetails.setId("123");
+            caseDetails.setVersion(7);
+            caseDetails.setRevision(12L);
+            caseEventDefinition.setId(TEST_EVENT_TRIGGER_ID);
             var original = MAPPER.valueToTree(caseDetails.getData()).toString();
-            var isolated = operation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE, TEST_EVENT_TRIGGER_ID, IGNORE_WARNING);
+            var first = operation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE, TEST_EVENT_TRIGGER_ID, IGNORE_WARNING);
+            var second = operation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE, TEST_EVENT_TRIGGER_ID, IGNORE_WARNING);
             assertEquals(original, MAPPER.valueToTree(caseDetails.getData()).toString());
+            var version = tokens.parseToken(first.getToken()).getVersion();
+            assertEquals(service.hashData(first.getCaseDetails()), version);
+            assertEquals(version, tokens.parseToken(second.getToken()).getVersion());
 
-            caseDetails.setData(input.get());
+            var submission = new CaseDetails();
+            submission.setId(caseDetails.getId());
+            tokens.validateToken(first.getToken(), UID, submission, caseEventDefinition,
+                caseTypeDefinition.getJurisdictionDefinition(), caseTypeDefinition, true);
+            assertEquals(7, submission.getVersion());
+            assertEquals(12L, submission.getRevision());
+
+            var legacyCase = new CaseDetails();
+            legacyCase.setCaseTypeId(TEST_CASE_TYPE_ID);
+            legacyCase.setState(TEST_CASE_STATE);
+            legacyCase.setData(legacyData);
+            legacyCase.setDataClassification(DATA_CLASSIFICATION);
+            doReturn(Optional.of(legacyCase)).when(caseDetailsRepository).findByReference(TEST_CASE_REFERENCE);
             var legacy = operation.triggerStartForCase(TEST_CASE_REFERENCE, TEST_EVENT_TRIGGER_ID, IGNORE_WARNING);
-
+            assertEquals(legacy.getCaseDetails().getData(), first.getCaseDetails().getData());
             if (ttl.isCaseTypeUsingTTL(caseTypeDefinition)) {
-                assertNotNull(isolated.getCaseDetails().getData().get("TTL").get("SystemTTL"));
+                assertNotNull(first.getCaseDetails().getData().get("TTL").get("SystemTTL"));
             }
-            var expected = tokens.parseToken(legacy.getToken()).getVersion();
-            assertNotNull(expected);
-            assertEquals(expected, tokens.parseToken(isolated.getToken()).getVersion());
+            // A resized or pre-sized HashMap may serialize equal data in a different field order.
+            // Each signed claim must match the data prepared by its own operation.
+            var legacyVersion = tokens.parseToken(legacy.getToken()).getVersion();
+            assertEquals(service.hashData(legacy.getCaseDetails()), legacyVersion);
+            return new StartComparison(first, version, legacyVersion);
         }
 
         @Test
