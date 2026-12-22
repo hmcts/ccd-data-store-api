@@ -92,6 +92,7 @@ class AuthorisedGetEventsOperationTest {
         caseDetails.setJurisdiction(JURISDICTION_ID);
         caseDetails.setCaseTypeId(CASE_TYPE_ID);
         caseDetails.setId(CASE_ID);
+        caseDetails.setReference(Long.valueOf(CASE_REFERENCE));
         AuditEvent auditEvent = new AuditEvent();
         auditEvent.setCaseDataId(CASE_ID);
         auditEvent.setCaseTypeId(CASE_TYPE_ID);
@@ -163,7 +164,7 @@ class AuthorisedGetEventsOperationTest {
     @Test
     @DisplayName("should fail if no user roles and case roles found")
     void shouldReturnEmptyCaseIfNoUserRolesFound() {
-        doReturn(Sets.newHashSet()).when(caseAccessService).getAccessProfilesByCaseReference(CASE_ID);
+        doReturn(Sets.newHashSet()).when(caseAccessService).getAccessProfilesByCaseReference(CASE_REFERENCE);
 
         assertThrows(ValidationException.class, () -> authorisedOperation.getEvents(caseDetails));
     }
@@ -171,7 +172,7 @@ class AuthorisedGetEventsOperationTest {
     @Test
     @DisplayName("should fail if no user roles found")
     void shouldReturnEmptyCaseIfEmptyUserRolesFound() {
-        doReturn(null).when(caseAccessService).getAccessProfilesByCaseReference(CASE_ID);
+        doReturn(null).when(caseAccessService).getAccessProfilesByCaseReference(CASE_REFERENCE);
 
         assertThrows(ValidationException.class, () -> authorisedOperation.getEvents(caseDetails));
     }
@@ -187,7 +188,7 @@ class AuthorisedGetEventsOperationTest {
             inOrder(caseDefinitionRepository, getEventsOperation, accessControlService, caseAccessService);
         assertAll(() -> inOrder.verify(getEventsOperation).getEvents(caseDetails),
             () -> inOrder.verify(caseDefinitionRepository).getCaseType(caseDetails.getCaseTypeId()),
-            () -> inOrder.verify(caseAccessService).getAccessProfilesByCaseReference(CASE_ID),
+            () -> inOrder.verify(caseAccessService).getAccessProfilesByCaseReference(CASE_REFERENCE),
             () -> inOrder.verify(accessControlService).canAccessCaseTypeWithCriteria(caseType, CASE_USER_ROLES,
                 CAN_READ),
             () -> inOrder.verify(accessControlService, never()).filterCaseAuditEventsByReadAccess(classifiedEvents,
@@ -206,7 +207,7 @@ class AuthorisedGetEventsOperationTest {
             inOrder(caseDefinitionRepository, getEventsOperation, accessControlService, caseAccessService);
         assertAll(() -> inOrder.verify(getEventsOperation).getEvents(caseDetails),
             () -> inOrder.verify(caseDefinitionRepository).getCaseType(caseDetails.getCaseTypeId()),
-            () -> inOrder.verify(caseAccessService).getAccessProfilesByCaseReference(CASE_ID),
+            () -> inOrder.verify(caseAccessService).getAccessProfilesByCaseReference(CASE_REFERENCE),
             () -> inOrder.verify(accessControlService).canAccessCaseTypeWithCriteria(caseType, CASE_USER_ROLES,
                 CAN_READ),
             () -> inOrder.verify(accessControlService).filterCaseAuditEventsByReadAccess(classifiedEvents,
