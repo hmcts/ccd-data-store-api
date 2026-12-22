@@ -367,7 +367,8 @@ class DefaultCaseDataAccessControlTest {
         when(uid.validateUID(reference)).thenReturn(true);
         var triggers = mock(EventTriggerService.class);
         when(triggers.isPreStateValid(details.getState(), event)).thenReturn(true);
-        var operation = new AuthorisedStartEventOperation(classified, caseDefinitionRepository, caseDetailsRepository,
+        final var operation = new AuthorisedStartEventOperation(classified, caseDefinitionRepository,
+            caseDetailsRepository,
             new AttributeBasedAccessControlService(applicationParams, null), uid, null, access,
             classification, triggers);
         var data = generateCaseData(category);

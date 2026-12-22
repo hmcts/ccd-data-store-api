@@ -39,17 +39,17 @@ public class SecurityClassificationServiceImpl implements SecurityClassification
         this.caseDefinitionRepository = caseDefinitionRepository;
     }
 
+    public Optional<CaseDetails> applyUserClassifications(CaseDetails caseDetails,
+                                                          Set<SecurityClassification> classifications) {
+        return applyClassification(caseDetails, maxSecurityClassification(classifications));
+    }
+
     public Optional<CaseDetails> applyClassification(CaseDetails caseDetails) {
         return applyClassification(caseDetails, false);
     }
 
     public Optional<CaseDetails> applyClassification(CaseDetails caseDetails, boolean create) {
         return applyClassification(caseDetails, getUserClassification(caseDetails, create));
-    }
-
-    public Optional<CaseDetails> applyUserClassifications(CaseDetails caseDetails,
-                                                          Set<SecurityClassification> classifications) {
-        return applyClassification(caseDetails, maxSecurityClassification(classifications));
     }
 
     private Optional<CaseDetails> applyClassification(CaseDetails caseDetails,

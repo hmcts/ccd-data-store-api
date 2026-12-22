@@ -655,8 +655,8 @@ public class DefaultStartEventOperationTest {
             for (String key : "qbcdefghijkl".split("")) {
                 data.put(key, MAPPER.valueToTree(key));
             }
-            var before = List.copyOf(data.keySet());
-            var iterator = data.keySet().iterator();
+            final var before = List.copyOf(data.keySet());
+            final var iterator = data.keySet().iterator();
             doReturn(Map.of("added", MAPPER.valueToTree("default"))).when(caseService)
                 .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
             var result = assertValidRepeatedStarts(data, new HashMap<>(data)).result();
@@ -712,7 +712,8 @@ public class DefaultStartEventOperationTest {
             var service = new CaseService(dataService, caseDetailsRepository, uidService);
             var tokens = new EventTokenService(new RandomKeyGenerator(), params, service);
             var ttl = new TimeToLiveService(new JacksonObjectMapperConfig().defaultObjectMapper(), params, dataService);
-            var operation = new DefaultStartEventOperation(tokens, caseDefinitionRepository, caseDetailsRepository,
+            final var operation = new DefaultStartEventOperation(tokens, caseDefinitionRepository,
+                caseDetailsRepository,
                 draftGateway, eventTriggerService, caseService, userAuthorisation, callbackInvoker, uidService,
                 dataService, ttl);
             caseDetails.setData(data);
