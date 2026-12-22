@@ -8,8 +8,12 @@ import org.mockito.MockitoAnnotations;
 
 import jakarta.validation.ConstraintValidatorContext;
 
+import java.time.Duration;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 public class CaseTypeIdValidatorTest {
 
@@ -53,6 +57,21 @@ public class CaseTypeIdValidatorTest {
     public void failForInvalidCharacter() {
         final boolean result = caseTypeIdValidator.isValid(CASE_TYPE_ID_INVALID_CHARACTER, constraintValidatorContext);
         assertFalse("Case Type Id " + CASE_TYPE_ID_INVALID_CHARACTER + " should not be valid", result);
+    }
+
+    @Test
+    public void validateLongCaseTypeIdWithoutExcessiveBacktracking() {
+        final String validCaseTypeId = "A".repeat(90_000);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(caseTypeIdValidator.isValid(validCaseTypeId, constraintValidatorContext)).isTrue();
+            assertThat(caseTypeIdValidator.isValid(validCaseTypeId + "@", constraintValidatorContext)).isFalse();
+        });
+    }
+
+    @Test
+    public void passForSingleCharacterCaseTypeId() {
+        assertThat(caseTypeIdValidator.isValid("A", constraintValidatorContext)).isTrue();
     }
 
     @Test
