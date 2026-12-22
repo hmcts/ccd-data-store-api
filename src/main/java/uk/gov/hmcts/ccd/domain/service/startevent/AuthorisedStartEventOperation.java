@@ -24,6 +24,7 @@ import uk.gov.hmcts.ccd.domain.service.common.EventTriggerService;
 import uk.gov.hmcts.ccd.domain.service.common.SecurityClassificationService;
 import uk.gov.hmcts.ccd.domain.service.common.UIDService;
 import uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException;
+import uk.gov.hmcts.ccd.domain.service.startevent.IsolatedStartEventOperation.ClassifiedResult;
 import uk.gov.hmcts.ccd.endpoint.exceptions.BadRequestException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 
@@ -36,7 +37,7 @@ import static uk.gov.hmcts.ccd.domain.service.common.AccessControlService.CAN_RE
 @Qualifier("authorised")
 public class AuthorisedStartEventOperation implements StartEventOperation {
 
-    private final StartEventOperation startEventOperation;
+    private final IsolatedStartEventOperation<ClassifiedResult> startEventOperation;
     private final CaseDefinitionRepository caseDefinitionRepository;
     private final CaseDetailsRepository caseDetailsRepository;
     private final AccessControlService accessControlService;
@@ -46,7 +47,8 @@ public class AuthorisedStartEventOperation implements StartEventOperation {
     private final SecurityClassificationService securityClassificationService;
     private final EventTriggerService eventTriggerService;
 
-    public AuthorisedStartEventOperation(@Qualifier("classified") final StartEventOperation startEventOperation,
+    public AuthorisedStartEventOperation(@Qualifier("classified")
+                                         IsolatedStartEventOperation<ClassifiedResult> startEventOperation,
                                          @Qualifier(CachedCaseDefinitionRepository.QUALIFIER)
                                          final CaseDefinitionRepository caseDefinitionRepository,
                                          @Qualifier(CachedCaseDetailsRepository.QUALIFIER)
@@ -100,7 +102,10 @@ public class AuthorisedStartEventOperation implements StartEventOperation {
         }
 
         if (checkEventPermission) {
-            verifyEventPermission(caseDetailsOptional.get(), eventId);
+            CaseDetails details = caseDetailsOptional.get();
+            verifyEventPermission(details, eventId);
+            var response = startEventOperation.triggerStartOnCaseCopy(caseReference, eventId, ignoreWarning);
+            return verifyReadAccess(getCaseType(details.getCaseTypeId()), response.result(), response.profiles());
         }
 
         return caseDetailsOptional.map(
@@ -161,9 +166,17 @@ public class AuthorisedStartEventOperation implements StartEventOperation {
 
         final CaseTypeDefinition caseTypeDefinition = getCaseType(caseTypeId);
 
-        CaseDetails caseDetails = startEventResult.getCaseDetails();
-        Set<AccessProfile> caseAccessProfiles = getCaseRoles(caseDetails, caseTypeDefinition);
+        return verifyReadAccess(caseTypeDefinition, startEventResult,
+            getCaseRoles(startEventResult.getCaseDetails(), caseTypeDefinition));
+    }
 
+    private StartEventResult verifyReadAccess(CaseTypeDefinition caseTypeDefinition, StartEventResult startEventResult,
+                                              Set<AccessProfile> caseAccessProfiles) {
+        CaseDetails caseDetails = startEventResult.getCaseDetails();
+
+        if (caseDetails == null) {
+            return startEventResult;
+        }
         if (!accessControlService.canAccessCaseTypeWithCriteria(
             caseTypeDefinition,
             caseAccessProfiles,
@@ -173,22 +186,20 @@ public class AuthorisedStartEventOperation implements StartEventOperation {
             return startEventResult;
         }
 
-        if (caseDetails != null) {
-            caseDetails.setData(JacksonUtils.convertValue(
-                accessControlService.filterCaseFieldsByAccess(
-                    JacksonUtils.convertValueJsonNode(caseDetails.getData()),
-                    caseTypeDefinition.getCaseFieldDefinitions(),
-                    caseAccessProfiles,
-                    CAN_READ,
-                    false)));
-            caseDetails.setDataClassification(JacksonUtils.convertValue(
-                accessControlService.filterCaseFieldsByAccess(
-                    JacksonUtils.convertValueJsonNode(caseDetails.getDataClassification()),
-                    caseTypeDefinition.getCaseFieldDefinitions(),
-                    caseAccessProfiles,
-                    CAN_READ,
-                    true)));
-        }
+        caseDetails.setData(JacksonUtils.convertValue(
+            accessControlService.filterCaseFieldsByAccess(
+                JacksonUtils.convertValueJsonNode(caseDetails.getData()),
+                caseTypeDefinition.getCaseFieldDefinitions(),
+                caseAccessProfiles,
+                CAN_READ,
+                false)));
+        caseDetails.setDataClassification(JacksonUtils.convertValue(
+            accessControlService.filterCaseFieldsByAccess(
+                JacksonUtils.convertValueJsonNode(caseDetails.getDataClassification()),
+                caseTypeDefinition.getCaseFieldDefinitions(),
+                caseAccessProfiles,
+                CAN_READ,
+                true)));
         return startEventResult;
     }
 

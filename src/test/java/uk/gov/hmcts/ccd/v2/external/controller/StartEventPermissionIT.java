@@ -20,6 +20,7 @@ import uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.AccessProfile;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
 import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.CaseDataAccessControl;
+import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.NoCacheCaseDataAccessControl;
 import uk.gov.hmcts.ccd.domain.service.common.AccessControlService;
 import uk.gov.hmcts.ccd.v2.V2;
 
@@ -57,6 +58,9 @@ class StartEventPermissionIT extends WireMockBaseTest {
 
     @MockitoBean
     private CaseDataAccessControl caseDataAccessControl;
+
+    @MockitoBean
+    private NoCacheCaseDataAccessControl responseAccess;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -130,6 +134,9 @@ class StartEventPermissionIT extends WireMockBaseTest {
         Set<AccessProfile> profiles = Set.of(AccessProfile.builder()
             .accessProfile(CASEWORKER_ROLE).readOnly(readOnly).securityClassification("PUBLIC").build());
         when(caseDataAccessControl.generateAccessProfilesByCaseReference(REFERENCE)).thenReturn(profiles);
+        when(responseAccess.generateAccessProfilesByCaseDetails(any())).thenReturn(profiles);
+        when(responseAccess.getUserClassifications(any(CaseDetails.class), any()))
+            .thenReturn(Set.of(SecurityClassification.PUBLIC));
         return profiles;
     }
 

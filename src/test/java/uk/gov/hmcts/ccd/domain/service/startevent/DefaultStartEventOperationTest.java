@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
+import uk.gov.hmcts.ccd.ApplicationParams;
+import uk.gov.hmcts.ccd.config.JacksonObjectMapperConfig;
 import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
 import uk.gov.hmcts.ccd.data.casedetails.SecurityClassification;
 import uk.gov.hmcts.ccd.data.definition.CaseDefinitionRepository;
@@ -39,13 +41,17 @@ import uk.gov.hmcts.ccd.domain.service.stdapi.CallbackInvoker;
 import uk.gov.hmcts.ccd.endpoint.exceptions.BadRequestException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
+import uk.gov.hmcts.ccd.infrastructure.RandomKeyGenerator;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
 
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -54,11 +60,17 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.core.StringStartsWith.startsWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static uk.gov.hmcts.ccd.config.JacksonUtils.MAPPER;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseDataContentBuilder.newCaseDataContent;
@@ -68,6 +80,8 @@ import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseEventB
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseEventFieldDefinitionBuilder.newCaseEventField;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseTypeBuilder.newCaseType;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.DraftResponseBuilder.newDraftResponse;
+import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseFieldBuilder.newCaseField;
+import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.FieldTypeBuilder.aFieldType;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.JurisdictionBuilder.newJurisdiction;
 import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.formatLogMessage;
 
@@ -561,6 +575,127 @@ public class DefaultStartEventOperationTest {
             doReturn(NEW_FIELDS_CLASSIFICATION).when(caseDataService)
                 .getDefaultSecurityClassifications(eq(caseTypeDefinition),
                     eq(caseDetails.getData()), eq(caseDetails.getDataClassification()));
+        }
+
+        @Test
+        void shouldPreserveNullAndCollectionValuesWithoutChangingCachedData() {
+            var collection = MAPPER.createArrayNode().add("item");
+            caseDetails.getData().put("unchanged", collection);
+            caseDetails.getData().put("missing", null);
+            doReturn(Map.of()).when(caseService)
+                .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+            doAnswer(returnsFirstArg()).when(timeToLiveService)
+                .updateCaseDetailsWithTTL(anyMap(), eq(caseEventDefinition), eq(caseTypeDefinition));
+
+            var response = defaultStartEventOperation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE,
+                TEST_EVENT_TRIGGER_ID, IGNORE_WARNING).getCaseDetails();
+
+            assertNotSame(caseDetails.getData(), response.getData());
+            assertEquals(MAPPER.createArrayNode().add("item"), response.getData().get("unchanged"));
+            assertEquals(MAPPER.nullNode(), response.getData().get("missing"));
+            assertNull(caseDetails.getData().get("missing"));
+        }
+
+        @Test
+        void shouldIsolateNestedChangesFromCalculatedDefaults() {
+            var original = MAPPER.createObjectNode().put("existing", "keep");
+            caseDetails.getData().put("additional", original);
+            doReturn(Map.of("additional", MAPPER.createObjectNode().put("added", "default"))).when(caseService)
+                .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+            doAnswer(returnsFirstArg()).when(timeToLiveService)
+                .updateCaseDetailsWithTTL(anyMap(), eq(caseEventDefinition), eq(caseTypeDefinition));
+
+            var response = defaultStartEventOperation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE,
+                TEST_EVENT_TRIGGER_ID, IGNORE_WARNING).getCaseDetails();
+
+            assertEquals("default", response.getData().get("additional").get("added").asText());
+            assertEquals(MAPPER.createObjectNode().put("existing", "keep"), caseDetails.getData().get("additional"));
+        }
+
+        @Test
+        void shouldPreserveTokenCaseVersionForOrderedData() {
+            var data = new LinkedHashMap<String, JsonNode>();
+            data.put("z", MAPPER.createArrayNode().add("first"));
+            data.put("a", MAPPER.createObjectNode().put("nested", "second"));
+            doReturn(Map.of()).when(caseService)
+                .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+
+            assertMatchingTokenCaseVersions(() -> new LinkedHashMap<>(data));
+        }
+
+        @Test
+        void shouldPreserveTokenCaseVersionWhenDefaultsAddFields() {
+            assertMatchingTokenCaseVersions(DefaultStartEventOperationTest::existingCaseData);
+        }
+
+        @Test
+        void shouldPreserveTokenCaseVersionWhenAddingDefaultsToPreSizedMap() {
+            doReturn(Map.of("C", MAPPER.valueToTree("three"))).when(caseService)
+                .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+            assertMatchingTokenCaseVersions(() -> {
+                var data = new HashMap<String, JsonNode>(64);
+                data.put("a", MAPPER.valueToTree("one"));
+                data.put("b", MAPPER.valueToTree("two"));
+                return data;
+            });
+        }
+
+        @Test
+        void shouldPreserveCachedOrderWhenADefaultResizesTheMap() {
+            doReturn(Map.of("added", MAPPER.valueToTree("default"))).when(caseService)
+                .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
+            assertMatchingTokenCaseVersions(() -> {
+                var data = new HashMap<String, JsonNode>();
+                for (int i = 0; i < 12; i++) {
+                    data.put("field" + i, MAPPER.valueToTree(i));
+                }
+                return data;
+            });
+        }
+
+        @Test
+        void shouldPreserveTokenCaseVersionWithTtl() {
+            caseTypeDefinition.setCaseFieldDefinitions(List.of(newCaseField().withId("TTL").withSC("PUBLIC")
+                .withFieldType(aFieldType().withType("Complex").build()).build()));
+
+            assertMatchingTokenCaseVersions(DefaultStartEventOperationTest::existingCaseData);
+        }
+
+        private void assertMatchingTokenCaseVersions(Supplier<Map<String, JsonNode>> input) {
+            var params = mock(ApplicationParams.class);
+            doReturn("x".repeat(64)).when(params).getTokenSecret();
+            var dataService = new CaseDataService();
+            var service = new CaseService(dataService, caseDetailsRepository, uidService);
+            var tokens = new EventTokenService(new RandomKeyGenerator(), params, service);
+            var ttl = new TimeToLiveService(new JacksonObjectMapperConfig().defaultObjectMapper(), params, dataService);
+            var operation = new DefaultStartEventOperation(tokens, caseDefinitionRepository, caseDetailsRepository,
+                draftGateway, eventTriggerService, caseService, userAuthorisation, callbackInvoker, uidService,
+                dataService, ttl);
+            caseDetails.setData(input.get());
+            var original = MAPPER.valueToTree(caseDetails.getData()).toString();
+            var isolated = operation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE, TEST_EVENT_TRIGGER_ID, IGNORE_WARNING);
+            assertEquals(original, MAPPER.valueToTree(caseDetails.getData()).toString());
+
+            caseDetails.setData(input.get());
+            var legacy = operation.triggerStartForCase(TEST_CASE_REFERENCE, TEST_EVENT_TRIGGER_ID, IGNORE_WARNING);
+
+            if (ttl.isCaseTypeUsingTTL(caseTypeDefinition)) {
+                assertNotNull(isolated.getCaseDetails().getData().get("TTL").get("SystemTTL"));
+            }
+            var expected = tokens.parseToken(legacy.getToken()).getVersion();
+            assertNotNull(expected);
+            assertEquals(expected, tokens.parseToken(isolated.getToken()).getVersion());
+        }
+
+        @Test
+        void shouldKeepEventChangesOffTheCachedCase() {
+            var response = defaultStartEventOperation.triggerStartOnCaseCopy(TEST_CASE_REFERENCE,
+                TEST_EVENT_TRIGGER_ID, IGNORE_WARNING).getCaseDetails();
+
+            assertNotSame(caseDetails, response);
+            assertEquals(existingCaseData(), caseDetails.getData());
+            assertEquals(DATA_CLASSIFICATION, caseDetails.getDataClassification());
+            assertEquals(expectedData, response.getData());
         }
 
         @Test

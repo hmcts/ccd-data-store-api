@@ -376,6 +376,11 @@ public class DefaultCaseDataAccessControl implements NoCacheCaseDataAccessContro
         return getSecurityClassifications(accessProfiles);
     }
 
+    @Override
+    public Set<SecurityClassification> getUserClassifications(CaseDetails caseDetails, Set<AccessProfile> profiles) {
+        return getSecurityClassifications(profiles);
+    }
+
     private Set<SecurityClassification> getSecurityClassifications(Set<AccessProfile> accessProfiles) {
         return accessProfiles.stream()
             .map(accessProfile -> SecurityClassification.valueOf(Optional.ofNullable(accessProfile

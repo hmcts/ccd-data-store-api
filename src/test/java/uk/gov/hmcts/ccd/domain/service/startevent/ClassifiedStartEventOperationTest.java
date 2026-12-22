@@ -27,6 +27,7 @@ import uk.gov.hmcts.ccd.domain.model.callbacks.StartEventResult;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
 import uk.gov.hmcts.ccd.domain.model.draft.Draft;
+import uk.gov.hmcts.ccd.domain.service.casedataaccesscontrol.NoCacheCaseDataAccessControl;
 import uk.gov.hmcts.ccd.domain.service.common.CaseDataService;
 import uk.gov.hmcts.ccd.domain.service.common.SecurityClassificationServiceImpl;
 
@@ -39,7 +40,7 @@ class ClassifiedStartEventOperationTest {
     private static final Boolean IGNORE_WARNING = Boolean.TRUE;
 
     @Mock
-    private StartEventOperation startEventOperation;
+    private IsolatedStartEventOperation<StartEventResult> startEventOperation;
 
     @Mock
     private SecurityClassificationServiceImpl classificationService;
@@ -52,6 +53,9 @@ class ClassifiedStartEventOperationTest {
 
     @Mock
     private DraftGateway draftGateway;
+
+    @Mock
+    private NoCacheCaseDataAccessControl responseAccess;
 
     private ClassifiedStartEventOperation classifiedStartEventOperation;
 
@@ -76,7 +80,8 @@ class ClassifiedStartEventOperationTest {
                                                                           classificationService,
                                                                           caseDefinitionRepository,
                                                                           caseDataService,
-                                                                          draftGateway);
+                                                                          draftGateway,
+                                                                          responseAccess);
     }
 
     @Nested

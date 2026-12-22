@@ -34,6 +34,7 @@ import uk.gov.hmcts.ccd.domain.service.common.EventTriggerService;
 import uk.gov.hmcts.ccd.domain.service.common.SecurityClassificationService;
 import uk.gov.hmcts.ccd.domain.service.common.UIDService;
 import uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException;
+import uk.gov.hmcts.ccd.domain.service.startevent.IsolatedStartEventOperation.ClassifiedResult;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -74,7 +75,7 @@ class AuthorisedStartEventOperationTest {
 
 
     @Mock
-    private StartEventOperation classifiedStartEventOperation;
+    private IsolatedStartEventOperation<ClassifiedResult> classifiedStartEventOperation;
 
     @Mock
     private SecurityClassificationService securityClassificationService;

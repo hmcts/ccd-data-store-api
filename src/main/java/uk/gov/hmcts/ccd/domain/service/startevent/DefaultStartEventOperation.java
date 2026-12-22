@@ -1,6 +1,7 @@
 package uk.gov.hmcts.ccd.domain.service.startevent;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.google.common.collect.Maps;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,8 @@ import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
 
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
@@ -43,7 +46,7 @@ import static java.util.Optional.ofNullable;
 @Slf4j
 @Service
 @Qualifier("default")
-public class DefaultStartEventOperation implements StartEventOperation {
+public class DefaultStartEventOperation implements IsolatedStartEventOperation<StartEventResult> {
 
     private final EventTokenService eventTokenService;
     private final CaseDefinitionRepository caseDefinitionRepository;
@@ -112,19 +115,30 @@ public class DefaultStartEventOperation implements StartEventOperation {
                                                 final String eventId,
                                                 final Boolean ignoreWarning) {
 
-        final CaseDetails caseDetails = getCaseDetails(caseReference);
+        return startForCase(caseReference, eventId, ignoreWarning, false);
+    }
+
+    @Transactional
+    @Override
+    public StartEventResult triggerStartOnCaseCopy(String caseReference, String eventId, Boolean ignoreWarning) {
+        return startForCase(caseReference, eventId, ignoreWarning, true);
+    }
+
+    private StartEventResult startForCase(String caseReference, String eventId, Boolean ignoreWarning,
+                                          boolean useCopy) {
+        CaseDetails stored = getCaseDetails(caseReference);
 
         final String uid = userAuthorisation.getUserId();
 
-        final CaseTypeDefinition caseTypeDefinition = getCaseType(caseDetails.getCaseTypeId());
+        final CaseTypeDefinition caseTypeDefinition = getCaseType(stored.getCaseTypeId());
 
         final CaseEventDefinition caseEventDefinition = getCaseEventDefinition(eventId, caseTypeDefinition);
 
         validateEventTrigger(() ->
-                !eventTriggerService.isPreStateValid(caseDetails.getState(), caseEventDefinition),
-                caseReference, eventId, caseDetails.getState());
+                !eventTriggerService.isPreStateValid(stored.getState(), caseEventDefinition),
+                caseReference, eventId, stored.getState());
 
-        mergeDefaultValueAndNullifyByDefault(caseEventDefinition, caseDetails, caseTypeDefinition);
+        CaseDetails caseDetails = prepareCaseData(caseEventDefinition, stored, caseTypeDefinition, useCopy);
 
         // update TTL in data
         Map<String, JsonNode> caseDataWithTtl = timeToLiveService.updateCaseDetailsWithTTL(
@@ -149,19 +163,72 @@ public class DefaultStartEventOperation implements StartEventOperation {
         return buildStartEventTrigger(eventId, eventToken, caseDetails);
     }
 
-    private void mergeDefaultValueAndNullifyByDefault(CaseEventDefinition caseEventDefinition,
-                                                      CaseDetails caseDetails,
-                                                      CaseTypeDefinition caseTypeDefinition) {
-        Map<String, JsonNode> defaultValueData = caseService
-            .buildJsonFromCaseFieldsWithDefaultValue(caseEventDefinition.getCaseFields());
-        if (!defaultValueData.isEmpty()) {
-            mergeDataAndClassificationForNewFields(defaultValueData, caseDetails, caseTypeDefinition);
+    private CaseDetails prepareCaseData(CaseEventDefinition event, CaseDetails stored,
+                                        CaseTypeDefinition caseType, boolean useCopy) {
+        Map<String, JsonNode> defaults = caseService.buildJsonFromCaseFieldsWithDefaultValue(event.getCaseFields());
+        Map<String, JsonNode> nullifications = caseService
+            .buildJsonFromCaseFieldsWithNullifyByDefault(caseType, event.getCaseFields());
+        // Permission-checked starts must keep all callback changes off the cached case.
+        CaseDetails details = useCopy ? copyForStart(stored, defaults, nullifications) : stored;
+        if (!defaults.isEmpty()) {
+            mergeDataAndClassificationForNewFields(defaults, details, caseType);
+        }
+        if (!nullifications.isEmpty()) {
+            mergeDataAndClassificationForNewFields(nullifications, details, caseType);
+        }
+        if (useCopy) {
+            preserveTokenFieldOrder(stored, details);
+        }
+        return details;
+    }
+
+    private CaseDetails copyForStart(CaseDetails stored, Map<String, JsonNode> defaults,
+                                     Map<String, JsonNode> nullifications) {
+        try {
+            CaseDetails copy = stored.shallowClone();
+            Map<String, JsonNode> data = new LinkedHashMap<>();
+            // Only object merges mutate nested nodes. TTL, classification and callback processing replace values.
+            ofNullable(stored.getData()).orElseGet(Map::of).forEach((id, value) -> {
+                if (value == null) {
+                    data.put(id, NullNode.getInstance());
+                } else if (defaults.containsKey(id) || nullifications.containsKey(id)) {
+                    data.put(id, value.deepCopy());
+                } else {
+                    data.put(id, value);
+                }
+            });
+            copy.setData(data);
+            if (stored.getDataClassification() != null) {
+                copy.setDataClassification(new LinkedHashMap<>(stored.getDataClassification()));
+            }
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new IllegalStateException("Cannot copy case details for event start", e);
+        }
+    }
+
+    private void preserveTokenFieldOrder(CaseDetails stored, CaseDetails copy) {
+        Map<String, JsonNode> source = stored.getData();
+        if (source == null || source.getClass() != HashMap.class || source.size() == copy.getData().size()) {
+            return;
         }
 
-        Map<String, JsonNode> nullifyByDefaultData = caseService
-            .buildJsonFromCaseFieldsWithNullifyByDefault(caseTypeDefinition, caseEventDefinition.getCaseFields());
-        if (!nullifyByDefaultData.isEmpty()) {
-            mergeDataAndClassificationForNewFields(nullifyByDefaultData, caseDetails, caseTypeDefinition);
+        // The legacy token hashes fields in iteration order, which depends on the original HashMap capacity.
+        // Keep the request cache on a snapshot while deriving that order, before TTL or callbacks run.
+        Map<String, JsonNode> snapshot = new LinkedHashMap<>(source);
+        stored.setData(snapshot);
+        try {
+            // The copy is insertion-ordered, so new keys appear in the order the merges added them.
+            copy.getData().keySet().forEach(id -> source.putIfAbsent(id, null));
+            Map<String, JsonNode> ordered = new LinkedHashMap<>();
+            source.keySet().forEach(id -> ordered.put(id, copy.getData().get(id)));
+            copy.setData(ordered);
+        } finally {
+            source.keySet().retainAll(snapshot.keySet());
+            // A resize can change iteration order even after removing the new keys.
+            if (java.util.Arrays.equals(snapshot.keySet().toArray(), source.keySet().toArray())) {
+                stored.setData(source);
+            }
         }
     }
 
@@ -190,7 +257,7 @@ public class DefaultStartEventOperation implements StartEventOperation {
                                                     final CaseDetails caseDetails) {
         final CaseEventDefinition caseEventDefinition = getCaseEventDefinition(eventId, caseTypeDefinition);
 
-        mergeDefaultValueAndNullifyByDefault(caseEventDefinition, caseDetails, caseTypeDefinition);
+        prepareCaseData(caseEventDefinition, caseDetails, caseTypeDefinition, false);
 
         validateEventTrigger(() ->
                 !eventTriggerService.isPreStateEmpty(caseEventDefinition),

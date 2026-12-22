@@ -44,7 +44,16 @@ public class SecurityClassificationServiceImpl implements SecurityClassification
     }
 
     public Optional<CaseDetails> applyClassification(CaseDetails caseDetails, boolean create) {
-        Optional<SecurityClassification> userClassificationOpt = getUserClassification(caseDetails, create);
+        return applyClassification(caseDetails, getUserClassification(caseDetails, create));
+    }
+
+    public Optional<CaseDetails> applyUserClassifications(CaseDetails caseDetails,
+                                                          Set<SecurityClassification> classifications) {
+        return applyClassification(caseDetails, maxSecurityClassification(classifications));
+    }
+
+    private Optional<CaseDetails> applyClassification(CaseDetails caseDetails,
+                                                      Optional<SecurityClassification> userClassificationOpt) {
         return userClassificationOpt
             .flatMap(securityClassification ->
                 Optional.of(caseDetails).filter(caseHasClassificationEqualOrLowerThan(securityClassification))

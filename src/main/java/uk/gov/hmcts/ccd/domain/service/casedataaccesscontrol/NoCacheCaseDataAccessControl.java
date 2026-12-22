@@ -54,4 +54,10 @@ public interface NoCacheCaseDataAccessControl {
     Set<SecurityClassification> getUserClassifications(CaseTypeDefinition caseTypeDefinition, boolean isCreateProfile);
 
     Set<SecurityClassification> getUserClassifications(CaseDetails caseDetails);
+
+    // RBAC resolves classification by jurisdiction. ABAC overrides this to use the supplied response profiles.
+    default Set<SecurityClassification> getUserClassifications(CaseDetails caseDetails,
+                                                               Set<AccessProfile> profiles) {
+        return getUserClassifications(caseDetails);
+    }
 }
