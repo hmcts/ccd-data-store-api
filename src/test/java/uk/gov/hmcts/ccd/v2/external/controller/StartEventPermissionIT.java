@@ -33,6 +33,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.hmcts.ccd.domain.service.common.AccessControlService.CAN_CREATE;
@@ -93,6 +94,30 @@ class StartEventPermissionIT extends WireMockBaseTest {
             .andExpect(status().isUnprocessableEntity())
             .andExpect(jsonPath("$.message").value("The user does not have permission to start this event"))
             .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void legacyTokenDoesNotGrantPermissionToSubmitAnEvent() throws Exception {
+        withCaseAccess(false);
+        var response = mvc.perform(get("/caseworkers/123/jurisdictions/BEFTA_JURISDICTION_3"
+                + "/case-types/BEFTA_CASETYPE_3_1/cases/{id}/event-triggers/EVENT_D/token", REFERENCE)
+                .header("Authorization", "Bearer user1").contentType("application/json"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.event_id").value("EVENT_D"))
+            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andReturn().getResponse();
+        String token = mapper.readTree(response.getContentAsString()).get("token").asText();
+
+        mvc.perform(post("/cases/{id}/events", REFERENCE)
+                .header("Authorization", "Bearer user1")
+                .header(V2.EXPERIMENTAL_HEADER, "true")
+                .contentType("application/json")
+                .accept(V2.MediaType.CREATE_EVENT)
+                .content("""
+                    {"event":{"id":"EVENT_D"},"event_token":"%s","data":{"TextField":"updated"}}
+                    """.formatted(token)))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("No event found"));
     }
 
     @Test

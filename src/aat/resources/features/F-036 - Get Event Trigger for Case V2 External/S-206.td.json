@@ -9,10 +9,8 @@
 		"contains HTTP 422 Unprocessable Entity"
 	],
 
-	"users": {
-		"invokingUser": {
-			"_extends_": "BeftaCaseworker3"
-		}
+	"user": {
+		"_extends_": "BeftaCaseworker3"
 	},
 
 	"request": {
