@@ -1,0 +1,8 @@
+[
+  {
+    "CaseTypeID": "FT_CRUD",
+    "ID": "[CR-1]",
+    "Name": "Event 1 creator",
+    "Description": "Allows a caseworker to start and submit event1"
+  }
+]

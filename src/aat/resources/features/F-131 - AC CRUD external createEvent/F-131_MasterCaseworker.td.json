@@ -1,0 +1,5 @@
+{
+  "_guid_": "F-131_MasterCaseworker",
+  "_extends_": "BeftaMasterCaseworker",
+  "password": "[[$CCD_CASEWORKER_AUTOTEST_PASSWORD]]"
+}

@@ -149,6 +149,16 @@ Both Jenkins pipelines disable BEFTA's outer authentication retries to avoid nes
 High-level data setup runs separately with BEFTA's default adapter and retains its existing cache behaviour.
 The retry budget does not cancel an HTTP call already in flight; that call uses Feign's network timeouts.
 
+#### Event permission checks
+
+Run `./gradlew eventPermissionFixtureTest` to check the BEFTA fixtures offline. This task also runs under `check`.
+
+For live tests, load the updated BEFTA_MASTER definition with the temporary `[CR-1]` role on `FT_CRUD`.
+Run `./gradlew functional -Ptags="@S-131.1 or @F-131A"` against the test environment.
+
+- S-131.1 uses a legacy V1 token and expects V2 to deny submission without event CREATE permission.
+- S-131A.1 and S-131A.2 start through V2. Submission returns 404 after the role is removed and 201 while it remains assigned.
+
 #### To Run the Functional Tests (FT)
 
 #####  All Functional Tests

@@ -1,0 +1,16 @@
+{
+  "_guid_": "S-131A.1",
+  "_extends_": "F-131_SubmitEvent1",
+  "specs": [
+    "with no C access to create an event",
+    "attempts to create an event for the previously created case"
+  ],
+  "request": {
+    "body": {
+      "event_token": "${[scenarioContext][childContexts][F-131A_StartV2][testData][actualResponse][body][token]}"
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "F-131_EventDenied"
+  }
+}

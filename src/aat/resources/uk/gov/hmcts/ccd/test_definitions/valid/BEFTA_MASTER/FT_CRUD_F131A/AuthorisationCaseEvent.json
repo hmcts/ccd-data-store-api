@@ -1,0 +1,10 @@
+[
+  {
+    "LiveFrom": "01/01/2017",
+    "LiveTo": "",
+    "CaseTypeID": "FT_CRUD",
+    "CaseEventID": "event1",
+    "UserRole": "[CR-1]",
+    "CRUD": "C"
+  }
+]

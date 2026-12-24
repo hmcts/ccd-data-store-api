@@ -1,5 +1,7 @@
 package uk.gov.hmcts.ccd.v2.external.controller;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -8,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -29,6 +32,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,11 +55,12 @@ import static uk.gov.hmcts.ccd.domain.service.common.AccessControlService.CAN_RE
 class StartEventPermissionIT extends WireMockBaseTest {
     private static final String CASEWORKER_ROLE = "caseworker-befta_jurisdiction_3";
     private MockMvc mvc;
+    private CaseTypeDefinition caseType;
 
     @Autowired
     private WebApplicationContext webApplicationContext;
 
-    @Autowired
+    @MockitoSpyBean
     private AccessControlService accessControlService;
 
     @MockitoBean
@@ -66,22 +72,31 @@ class StartEventPermissionIT extends WireMockBaseTest {
     @BeforeEach
     void setUp() throws Exception {
         MockUtils.setSecurityAuthorities(authentication, CASEWORKER_ROLE);
-        stubUserInfo("123", CASEWORKER_ROLE);
+        stubFor(WireMock.get(urlPathEqualTo("/o/userinfo")).willReturn(okJson("""
+            {"uid":"123","sub":"user1@example.com","given_name":"Test","family_name":"User","roles":["%s"]}
+            """.formatted(CASEWORKER_ROLE))));
+        stubFor(WireMock.post(urlPathEqualTo("/audit/caseAction")).willReturn(okJson("{}")));
         when(caseDataAccessControl.getUserClassifications(any(CaseDetails.class)))
             .thenReturn(Set.of(SecurityClassification.PUBLIC));
 
         var resource = new ClassPathResource("tests/BEFTA-CASETYPE-3-1-payload.json");
-        String definition = resource.getContentAsString(StandardCharsets.UTF_8);
-        stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(
-            urlPathEqualTo("/api/data/case-type/BEFTA_CASETYPE_3_1")).willReturn(okJson(definition)));
+        var definition = objectMapper.readTree(resource.getContentAsString(StandardCharsets.UTF_8));
+        for (var event : definition.path("events")) {
+            if ("EVENT_D".equals(event.path("id").asText())) {
+                ((ArrayNode) event.path("acls")).addObject()
+                    .put("role", "[CR-1]").put("create", true).put("read", false)
+                    .put("update", false).put("delete", false);
+            }
+        }
+        String payload = definition.toString();
+        caseType = mapper.readValue(payload, CaseTypeDefinition.class);
+        stubFor(WireMock.get(urlPathEqualTo("/api/data/case-type/BEFTA_CASETYPE_3_1")).willReturn(okJson(payload)));
         mvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
     }
 
     @Test
     void returns422WhenUserCannotCreateTheEvent() throws Exception {
         var profiles = withCaseAccess(false);
-        var resource = new ClassPathResource("tests/BEFTA-CASETYPE-3-1-payload.json");
-        var caseType = mapper.readValue(resource.getContentAsString(StandardCharsets.UTF_8), CaseTypeDefinition.class);
         assertTrue(accessControlService.canAccessCaseTypeWithCriteria(caseType, profiles, CAN_READ));
         assertTrue(accessControlService.canAccessCaseEventWithCriteria(
             "START_PROGRESS", caseType.getEvents(), profiles, CAN_CREATE));
@@ -98,26 +113,69 @@ class StartEventPermissionIT extends WireMockBaseTest {
 
     @Test
     void legacyTokenDoesNotGrantPermissionToSubmitAnEvent() throws Exception {
+        var profiles = withCaseAccess(false);
+        submitWithLegacyToken("EVENT_D")
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("No event found"));
+        verify(accessControlService).canAccessCaseEventWithCriteria(eq("EVENT_D"), any(), eq(profiles), eq(CAN_CREATE));
+    }
+
+    @Test
+    void legacyTokenAllowsSubmissionOfAnAuthorisedEvent() throws Exception {
         withCaseAccess(false);
+        submitWithLegacyToken("START_PROGRESS")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.state").value("IN_PROGRESS"));
+    }
+
+    @Test
+    void v2TokenDoesNotPreserveRevokedEventPermission() throws Exception {
+        String token = startV2WithTemporaryRole();
+        var profiles = withCaseAccess(false);
+        submitV2("EVENT_D", token)
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("No event found"));
+        verify(accessControlService).canAccessCaseEventWithCriteria(eq("EVENT_D"), any(), eq(profiles), eq(CAN_CREATE));
+    }
+
+    @Test
+    void v2TokenAllowsSubmissionWhileTemporaryRoleRemainsAssigned() throws Exception {
+        String token = startV2WithTemporaryRole();
+        submitV2("EVENT_D", token).andExpect(status().isCreated());
+    }
+
+    private String startV2WithTemporaryRole() throws Exception {
+        stubProfiles(Set.of(profile(CASEWORKER_ROLE, false), profile("[CR-1]", false)));
+        var response = retrieveTrigger("EVENT_D")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andReturn().getResponse();
+        return mapper.readTree(response.getContentAsString()).get("token").asText();
+    }
+
+    private ResultActions submitWithLegacyToken(String eventId) throws Exception {
         var response = mvc.perform(get("/caseworkers/123/jurisdictions/BEFTA_JURISDICTION_3"
-                + "/case-types/BEFTA_CASETYPE_3_1/cases/{id}/event-triggers/EVENT_D/token", REFERENCE)
+                + "/case-types/BEFTA_CASETYPE_3_1/cases/{id}/event-triggers/{event}/token", REFERENCE, eventId)
                 .header("Authorization", "Bearer user1").contentType("application/json"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.event_id").value("EVENT_D"))
+            .andExpect(jsonPath("$.event_id").value(eventId))
             .andExpect(jsonPath("$.token").isNotEmpty())
             .andReturn().getResponse();
         String token = mapper.readTree(response.getContentAsString()).get("token").asText();
 
-        mvc.perform(post("/cases/{id}/events", REFERENCE)
+        return submitV2(eventId, token);
+    }
+
+    private ResultActions submitV2(String eventId, String token) throws Exception {
+        clearInvocations(accessControlService);
+        return mvc.perform(post("/cases/{id}/events", REFERENCE)
                 .header("Authorization", "Bearer user1")
                 .header(V2.EXPERIMENTAL_HEADER, "true")
                 .contentType("application/json")
                 .accept(V2.MediaType.CREATE_EVENT)
                 .content("""
-                    {"event":{"id":"EVENT_D"},"event_token":"%s","data":{"TextField":"updated"}}
-                    """.formatted(token)))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.message").value("No event found"));
+                    {"event":{"id":"%s"},"event_token":"%s","data":{}}
+                    """.formatted(eventId, token)));
     }
 
     @Test
@@ -156,13 +214,20 @@ class StartEventPermissionIT extends WireMockBaseTest {
     }
 
     private Set<AccessProfile> withCaseAccess(boolean readOnly) {
-        Set<AccessProfile> profiles = Set.of(AccessProfile.builder()
-            .accessProfile(CASEWORKER_ROLE).readOnly(readOnly).securityClassification("PUBLIC").build());
+        Set<AccessProfile> profiles = Set.of(profile(CASEWORKER_ROLE, readOnly));
+        stubProfiles(profiles);
+        return profiles;
+    }
+
+    private AccessProfile profile(String role, boolean readOnly) {
+        return AccessProfile.builder().accessProfile(role).readOnly(readOnly).securityClassification("PUBLIC").build();
+    }
+
+    private void stubProfiles(Set<AccessProfile> profiles) {
         when(caseDataAccessControl.generateAccessProfilesByCaseReference(REFERENCE)).thenReturn(profiles);
         when(responseAccess.generateAccessProfilesByCaseDetails(any())).thenReturn(profiles);
         when(responseAccess.getUserClassifications(any(CaseDetails.class), any()))
             .thenReturn(Set.of(SecurityClassification.PUBLIC));
-        return profiles;
     }
 
     private ResultActions retrieveTrigger(String event) throws Exception {
