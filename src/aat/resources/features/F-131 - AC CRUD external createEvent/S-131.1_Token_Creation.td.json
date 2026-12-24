@@ -1,14 +1,31 @@
 {
-  "_guid_" : "S-131.1_Token_Creation",
-  "_extends_" : "F-131_Token_Creation_Base",
-
+  "_guid_": "S-131.1_Token_Creation",
+  "_extends_": "Token_Creation_Data_For_Master_Caseworker_Case_Creation",
+  "specs": [
+    "to create a token for event creation"
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "F-131_MasterCaseworker"
+    }
+  },
   "request": {
-    "_extends_": "Common_Request",
     "pathVariables": {
+      "ctid": "FT_CRUD",
       "etid": "event1",
-      "caseId": "${[scenarioContext][parentContext][childContexts][F-131_CreateCase][testData][actualResponse][body][id]}"
+      "cid": "${[scenarioContext][parentContext][childContexts][F-131_CreateCase][testData][actualResponse][body][id]}"
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "Common_200_Response",
+    "headers": {
+      "Content-Encoding": "gzip",
+      "Content-Length": "[[ANYTHING_PRESENT]]"
     },
-    "event_id" : "event1"
+    "body": {
+      "token": "[[ANYTHING_PRESENT]]",
+      "case_details": "[[ANYTHING_PRESENT]]",
+      "event_id": "event1"
+    }
   }
-
 }

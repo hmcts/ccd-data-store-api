@@ -30,8 +30,11 @@ import uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
 import uk.gov.hmcts.ccd.domain.service.common.AccessControlService;
 import uk.gov.hmcts.ccd.domain.service.common.CaseAccessService;
+import uk.gov.hmcts.ccd.domain.service.common.EventTriggerService;
+import uk.gov.hmcts.ccd.domain.service.common.SecurityClassificationService;
 import uk.gov.hmcts.ccd.domain.service.common.UIDService;
 import uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException;
+import uk.gov.hmcts.ccd.domain.service.startevent.IsolatedStartEventOperation.ClassifiedResult;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -72,7 +75,13 @@ class AuthorisedStartEventOperationTest {
 
 
     @Mock
-    private StartEventOperation classifiedStartEventOperation;
+    private IsolatedStartEventOperation<ClassifiedResult> classifiedStartEventOperation;
+
+    @Mock
+    private SecurityClassificationService securityClassificationService;
+
+    @Mock
+    private EventTriggerService eventTriggerService;
 
     @Mock
     private AccessControlService accessControlService;
@@ -145,7 +154,9 @@ class AuthorisedStartEventOperationTest {
             accessControlService,
             uidService,
             draftGateway,
-            caseAccessService);
+            caseAccessService,
+            securityClassificationService,
+            eventTriggerService);
         caseTypeDefinition.setCaseFieldDefinitions(caseFieldDefinitions);
         caseTypeDefinition.setId(CASE_TYPE_ID);
         when(caseDefinitionRepository.getCaseType(CASE_TYPE_ID)).thenReturn(caseTypeDefinition);

@@ -1,6 +1,7 @@
 package uk.gov.hmcts.ccd.domain.service.startevent;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.google.common.collect.Maps;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ValidationException;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
@@ -43,7 +45,7 @@ import static java.util.Optional.ofNullable;
 @Slf4j
 @Service
 @Qualifier("default")
-public class DefaultStartEventOperation implements StartEventOperation {
+public class DefaultStartEventOperation implements IsolatedStartEventOperation<StartEventResult> {
 
     private final EventTokenService eventTokenService;
     private final CaseDefinitionRepository caseDefinitionRepository;
@@ -112,18 +114,30 @@ public class DefaultStartEventOperation implements StartEventOperation {
                                                 final String eventId,
                                                 final Boolean ignoreWarning) {
 
-        final CaseDetails caseDetails = getCaseDetails(caseReference);
+        return startForCase(caseReference, eventId, ignoreWarning, false);
+    }
+
+    @Transactional
+    @Override
+    public StartEventResult triggerStartOnCaseCopy(String caseReference, String eventId, Boolean ignoreWarning) {
+        return startForCase(caseReference, eventId, ignoreWarning, true);
+    }
+
+    private StartEventResult startForCase(String caseReference, String eventId, Boolean ignoreWarning,
+                                          boolean useCopy) {
+        CaseDetails stored = getCaseDetails(caseReference);
 
         final String uid = userAuthorisation.getUserId();
 
-        final CaseTypeDefinition caseTypeDefinition = getCaseType(caseDetails.getCaseTypeId());
+        final CaseTypeDefinition caseTypeDefinition = getCaseType(stored.getCaseTypeId());
 
         final CaseEventDefinition caseEventDefinition = getCaseEventDefinition(eventId, caseTypeDefinition);
 
         validateEventTrigger(() ->
-                !eventTriggerService.isPreStateValid(caseDetails.getState(), caseEventDefinition),
-                caseReference, eventId, caseDetails.getState());
+                !eventTriggerService.isPreStateValid(stored.getState(), caseEventDefinition),
+                caseReference, eventId, stored.getState());
 
+        CaseDetails caseDetails = useCopy ? copyForStart(stored) : stored;
         mergeDefaultValueAndNullifyByDefault(caseEventDefinition, caseDetails, caseTypeDefinition);
 
         // update TTL in data
@@ -147,6 +161,28 @@ public class DefaultStartEventOperation implements StartEventOperation {
         callbackInvoker.invokeAboutToStartCallback(caseEventDefinition, caseTypeDefinition, caseDetails, ignoreWarning);
 
         return buildStartEventTrigger(eventId, eventToken, caseDetails);
+    }
+
+    // The permission check has already cached the original case. Never stage event data on that object.
+    private CaseDetails copyForStart(CaseDetails stored) {
+        try {
+            CaseDetails copy = stored.shallowClone();
+            copy.setData(copyFields(ofNullable(stored.getData()).orElseGet(Map::of)));
+            if (stored.getDataClassification() != null) {
+                copy.setDataClassification(copyFields(stored.getDataClassification()));
+            }
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new IllegalStateException("Cannot copy case details for event start", e);
+        }
+    }
+
+    private Map<String, JsonNode> copyFields(Map<String, JsonNode> fields) {
+        // Keep existing field order and append defaults. A legacy HashMap can reorder keys on insertion,
+        // so its serialized case-version may differ. Validation uses entity-version and case-revision.
+        Map<String, JsonNode> copy = LinkedHashMap.newLinkedHashMap(fields.size());
+        fields.forEach((id, value) -> copy.put(id, value == null ? NullNode.getInstance() : value.deepCopy()));
+        return copy;
     }
 
     private void mergeDefaultValueAndNullifyByDefault(CaseEventDefinition caseEventDefinition,

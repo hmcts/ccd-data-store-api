@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -28,7 +29,9 @@ import uk.gov.hmcts.ccd.config.JacksonUtils;
 import uk.gov.hmcts.ccd.data.SecurityUtils;
 import uk.gov.hmcts.ccd.data.caseaccess.CaseUserRepository;
 import uk.gov.hmcts.ccd.data.casedetails.CaseDetailsRepository;
+import uk.gov.hmcts.ccd.data.casedetails.SecurityClassification;
 import uk.gov.hmcts.ccd.data.definition.CaseDefinitionRepository;
+import uk.gov.hmcts.ccd.domain.model.callbacks.StartEventResult;
 import uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.AccessProcess;
 import uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.AccessProfile;
 import uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.CaseAccessMetadata;
@@ -39,13 +42,24 @@ import uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.enums.GrantType;
 import uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.matcher.MatcherType;
 import uk.gov.hmcts.ccd.domain.model.definition.AccessControlList;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
+import uk.gov.hmcts.ccd.domain.model.definition.CaseEventDefinition;
+import uk.gov.hmcts.ccd.domain.model.definition.CaseFieldDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseTypeDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.RoleToAccessProfileDefinition;
 import uk.gov.hmcts.ccd.domain.model.definition.Version;
 import uk.gov.hmcts.ccd.domain.service.AccessControl;
 import uk.gov.hmcts.ccd.domain.service.AuthorisationMapper;
 import uk.gov.hmcts.ccd.domain.service.common.AccessControlService;
+import uk.gov.hmcts.ccd.domain.service.common.AttributeBasedAccessControlService;
+import uk.gov.hmcts.ccd.domain.service.common.CaseAccessService;
 import uk.gov.hmcts.ccd.domain.service.common.CaseTypeService;
+import uk.gov.hmcts.ccd.domain.service.common.EventTriggerService;
+import uk.gov.hmcts.ccd.domain.service.common.SecurityClassificationServiceImpl;
+import uk.gov.hmcts.ccd.domain.service.common.UIDService;
+import uk.gov.hmcts.ccd.domain.service.getcase.CaseNotFoundException;
+import uk.gov.hmcts.ccd.domain.service.startevent.AuthorisedStartEventOperation;
+import uk.gov.hmcts.ccd.domain.service.startevent.ClassifiedStartEventOperation;
+import uk.gov.hmcts.ccd.domain.service.startevent.IsolatedStartEventOperation;
 import uk.gov.hmcts.ccd.endpoint.exceptions.DownstreamIssueException;
 import uk.gov.hmcts.ccd.infrastructure.user.UserAuthorisation;
 import uk.gov.hmcts.reform.ccd.document.am.model.Classification;
@@ -93,6 +107,7 @@ import static uk.gov.hmcts.ccd.domain.model.casedataaccesscontrol.enums.GrantTyp
 import static uk.gov.hmcts.ccd.domain.service.common.AccessControlService.CAN_CREATE;
 import static uk.gov.hmcts.ccd.domain.service.common.AccessControlService.CAN_READ;
 import static uk.gov.hmcts.ccd.domain.service.common.AccessControlService.CAN_UPDATE;
+import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.AccessControlListBuilder.anAcl;
 
 @ExtendWith(MockitoExtension.class)
 class DefaultCaseDataAccessControlTest {
@@ -305,6 +320,87 @@ class DefaultCaseDataAccessControlTest {
             .filter(any(RoleAssignments.class), any(CaseDetails.class));
         verify(applicationParams).getEnablePseudoRoleAssignmentsGeneration();
         verify(accessProfileService).generateAccessProfiles(anyList(), anyList());
+    }
+
+    @ParameterizedTest
+    @CsvSource({", PUBLIC", "OTHER, PUBLIC", "OTHER, PRIVATE"})
+    void shouldFilterStartEventResponseAfterCategoryChange(String category, SecurityClassification level)
+        throws JsonProcessingException {
+        String reference = "1234123412341234";
+        CaseDetails details = new CaseDetails();
+        details.setId("1");
+        details.setReference(Long.valueOf(reference));
+        details.setCaseTypeId(CASE_TYPE_1);
+        details.setSecurityClassification(level);
+        details.setData(generateCaseData("ORIGINAL"));
+        when(caseDetailsRepository.findByReference(reference)).thenReturn(Optional.of(details));
+
+        CaseTypeDefinition type = createCaseTypeDefinition(ROLE_NAME_1);
+        CaseEventDefinition event = new CaseEventDefinition();
+        event.setId("update");
+        var restricted = anAcl().withRole("restricted").withRead(true).withCreate(true).build();
+        var general = anAcl().withRole("general").withRead(true).build();
+        event.setAccessControlLists(List.of(restricted));
+        type.setEvents(List.of(event));
+        type.setAccessControlLists(List.of(general));
+        type.setCaseFieldDefinitions(List.of(responseField("visible", general), responseField("secret", restricted)));
+        when(caseDefinitionRepository.getCaseType(CASE_TYPE_1)).thenReturn(type);
+        when(caseDefinitionRepository.getScopedCachedCaseType(CASE_TYPE_1)).thenReturn(type);
+        when(securityUtils.getUserId()).thenReturn(USER_ID);
+        var roles = new RoleAssignments();
+        when(roleAssignmentService.getRoleAssignments(USER_ID)).thenReturn(roles);
+        when(roleAssignmentsFilteringService.filter(eq(roles), any(CaseDetails.class)))
+            .thenReturn(filteredRoleAssignments);
+        when(accessProfileService.generateAccessProfiles(anyList(), anyList())).thenReturn(List.of(
+            AccessProfile.builder().accessProfile("general").securityClassification("PUBLIC").readOnly(false).build(),
+            AccessProfile.builder().accessProfile("restricted").caseAccessCategories("ORIGINAL")
+                .securityClassification("PRIVATE").readOnly(false).build()));
+
+        var cached = new CachedCaseDataAccessControlImpl(defaultCaseDataAccessControl);
+        var access = new CaseAccessService(null, null, cached, roleAssignmentService, applicationParams,
+            caseDetailsRepository);
+        var classification = new SecurityClassificationServiceImpl(cached, caseDefinitionRepository);
+        var delegate = mock(IsolatedStartEventOperation.class);
+        var classified = new ClassifiedStartEventOperation(delegate, classification, caseDefinitionRepository,
+            null, null, defaultCaseDataAccessControl);
+        var uid = mock(UIDService.class);
+        when(uid.validateUID(reference)).thenReturn(true);
+        var triggers = mock(EventTriggerService.class);
+        when(triggers.isPreStateValid(details.getState(), event)).thenReturn(true);
+        final var operation = new AuthorisedStartEventOperation(classified, caseDefinitionRepository,
+            caseDetailsRepository,
+            new AttributeBasedAccessControlService(applicationParams, null), uid, null, access,
+            classification, triggers);
+        var data = generateCaseData(category);
+        data.put("visible", mapper.valueToTree("public"));
+        data.put("secret", mapper.valueToTree("private"));
+        when(delegate.triggerStartOnCaseCopy(reference, "update", false)).thenAnswer(invocation -> {
+            var copy = details.shallowClone();
+            copy.setData(data);
+            copy.setDataClassification(new HashMap<>(data));
+            var result = new StartEventResult();
+            result.setCaseDetails(copy);
+            return result;
+        });
+
+        if (level == SecurityClassification.PRIVATE) {
+            assertThatExceptionOfType(CaseNotFoundException.class)
+                .isThrownBy(() -> operation.triggerStartForCaseWithEventPermission(reference, "update", false));
+        } else {
+            var response = operation.triggerStartForCaseWithEventPermission(reference, "update", false)
+                .getCaseDetails();
+            assertEquals(Set.of("visible"), response.getData().keySet());
+            assertEquals(Set.of("visible"), response.getDataClassification().keySet());
+        }
+        assertEquals(2, cached.generateAccessProfilesByCaseReference(reference).size());
+        verify(accessProfileService, times(2)).generateAccessProfiles(anyList(), anyList());
+    }
+
+    private CaseFieldDefinition responseField(String id, AccessControlList acl) {
+        var field = new CaseFieldDefinition();
+        field.setId(id);
+        field.setAccessControlLists(List.of(acl));
+        return field;
     }
 
     @Test

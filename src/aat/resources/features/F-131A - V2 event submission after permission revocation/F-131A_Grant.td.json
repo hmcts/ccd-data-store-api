@@ -1,0 +1,32 @@
+{
+  "_guid_": "F-131A_Grant",
+  "_extends_": "F-105_Add_Case_Assigned_User_Roles_Base",
+  "specs": [
+    "to grant CREATE on event1"
+  ],
+  "users": {
+    "invokingUser": {
+      "_extends_": "BeftaCaseworker2Solicitor2"
+    },
+    "caseworker": {
+      "_extends_": "F-131_MasterCaseworker"
+    }
+  },
+  "request": {
+    "headers": {
+      "Authorization": "Bearer ${[scenarioContext][testData][users][invokingUser][accessToken]}"
+    },
+    "body": {
+      "case_users": [
+        {
+          "case_id": "${[scenarioContext][parentContext][childContexts][F-131_CreateCase][testData][actualResponse][body][id]}",
+          "user_id": "${[scenarioContext][testData][users][caseworker][id]}",
+          "case_role": "[CR-1]"
+        }
+      ]
+    }
+  },
+  "expectedResponse": {
+    "_extends_": "F-105_Add_Case_Assigned_User_Roles_201_response"
+  }
+}

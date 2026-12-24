@@ -5,8 +5,9 @@ Feature: F-131: Create Event External API CRUD Tests
     Given an appropriate test context as detailed in the test data source
 
   @S-131.1
-  Scenario: User cannot create event with missing CaseEvent C Access
+  Scenario: V2 denies submission without event CREATE permission despite a valid legacy V1 token
     Given a case that has just been created as in [F-131_CreateCase],
+    # V2 denies this user at start. F-131A covers V2 start followed by permission revocation.
     And a successful call [to create a token for event creation] as in [S-131.1_Token_Creation]
     And a user [with no C access to create an event]
     When a request is prepared with appropriate values,

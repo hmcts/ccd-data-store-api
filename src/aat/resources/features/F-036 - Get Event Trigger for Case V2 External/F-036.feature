@@ -111,10 +111,10 @@ Scenario: must return 422 when case event has validation errors
       And the response has all other details as expected.
 
 #-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-@S-206 @Ignore #Ignoring test Returns 500 raised RDM-6891
+@S-206
 Scenario: must return 422 when user role is missing
 
-    Given a case that has just been created as in [Standard_Full_Case_Creation_Data],
+    Given a case that has just been created as in [S-206_Case_Creation],
       And a user with [an active profile in CCD],
 
      When a request is prepared with appropriate values,
