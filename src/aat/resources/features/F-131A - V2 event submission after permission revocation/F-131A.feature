@@ -3,6 +3,7 @@ Feature: F-131A: V2 event submission after permission revocation
 
   Background: Start event1 through V2 with a temporary case role
     Given an appropriate test context as detailed in the test data source
+    And a user [submitting as the master caseworker]
     And a case that has just been created as in [F-131_CreateCase],
     And a successful call [to grant CREATE on event1] as in [F-131A_Grant]
     And a successful call [to create a token for event creation] as in [F-131A_StartV2]

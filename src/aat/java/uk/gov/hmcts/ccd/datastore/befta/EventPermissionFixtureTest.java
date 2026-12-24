@@ -1,5 +1,7 @@
 package uk.gov.hmcts.ccd.datastore.befta;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,20 @@ class EventPermissionFixtureTest {
                          + "[testData][actualResponse][body][token]}",
                      submit.getRequest().getBody().get("event_token"));
         assertEquals(404, submit.getExpectedResponse().getResponseCode());
+    }
+
+    @Test
+    void bothV2ScenariosAuthenticateTheSubmittingUserInTheBackground() throws IOException {
+        String path = "/features/F-131A - V2 event submission after permission revocation/F-131A.feature";
+        String spec = "submitting as the master caseworker";
+        try (var stream = getClass().getResourceAsStream(path)) {
+            String feature = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            String background = feature.substring(feature.indexOf("Background:"), feature.indexOf("@S-131A.1"));
+            assertTrue(background.lines().map(String::trim).anyMatch(("And a user [" + spec + "]")::equals));
+        }
+        for (String scenario : List.of("S-131A.1", "S-131A.2")) {
+            assertTrue(DATA.getDataForTestCall(scenario).meetsSpec(spec), scenario);
+        }
     }
 
     @Test
