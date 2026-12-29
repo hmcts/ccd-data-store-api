@@ -19,7 +19,9 @@ import uk.gov.hmcts.ccd.decentralised.dto.DecentralisedSubmitEventResponse;
 import uk.gov.hmcts.ccd.decentralised.dto.DecentralisedUpdateSupplementaryDataResponse;
 import uk.gov.hmcts.ccd.domain.model.std.SupplementaryDataUpdateRequest;
 
-@FeignClient(name = "servicePersistenceAPI", configuration = ServicePersistenceAPIInterceptor.class)
+// the real URI is still passed in on each call
+@FeignClient(name = "servicePersistenceAPI", url = "http://service-persistence.invalid",
+    configuration = ServicePersistenceAPIInterceptor.class)
 interface ServicePersistenceAPI {
 
 
