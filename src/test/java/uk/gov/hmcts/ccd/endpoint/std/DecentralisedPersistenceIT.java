@@ -5,10 +5,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
-import org.junit.Before;
-import org.junit.After;
-import org.junit.Test;
-import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.jdbc.Sql;
@@ -23,13 +22,14 @@ import uk.gov.hmcts.ccd.endpoint.CallbackTestData;
 import uk.gov.hmcts.ccd.domain.model.std.CaseDataContent;
 import uk.gov.hmcts.ccd.domain.model.std.AuditEvent;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.exactly;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -38,8 +38,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -86,7 +84,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
     private JdbcTemplate jdbcTemplate;
     private JsonNode data;
 
-    @Before
+    @BeforeEach
     public void setUp() throws IOException {
         data = mapper.readTree(DATA_JSON_STRING);
 
@@ -105,7 +103,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             .willReturn(okJson(getTestDefinition(wiremockPort, DECENTRALISED_CASE_TYPE_ID)).withStatus(200)));
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         wireMockServer.resetAll();
     }
@@ -165,14 +163,14 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         ).andReturn();
 
         // THEN: The request should succeed
-        assertEquals("Expected successful case creation", 201, mvcResult.getResponse().getStatus());
+        assertThat(mvcResult.getResponse().getStatus()).as("Expected successful case creation").isEqualTo(201);
 
         // AND: Extract and store the case reference for use in subsequent tests
         final var responseJson = mapper.readTree(mvcResult.getResponse().getContentAsString());
 
         // Extract the case reference from the response - it's in the 'id' field at the top level
         JsonNode referenceNode = responseJson.get("id");
-        assertNotNull("Case reference should be present in response", referenceNode);
+        assertThat(referenceNode).as("Case reference should be present in response").isNotNull();
 
         // AND: The response should contain the case data from the decentralised service
         final var actualResponseData = extractCaseDataFromResponse(mvcResult);
@@ -190,14 +188,15 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
 
         // AND: A case pointer should be created in the local database
         final var casePointers = jdbcTemplate.query("SELECT * FROM case_data", this::mapCaseData);
-        assertEquals("Expected exactly one case pointer in local database", 1, casePointers.size());
+        assertThat(casePointers).as("Expected exactly one case pointer in local database").hasSize(1);
 
-        final var casePointer = casePointers.get(0);
-        assertEquals("Case pointer should have correct case type", DECENTRALISED_CASE_TYPE_ID,
-            casePointer.getCaseTypeId());
-        assertEquals("Case pointer should have empty data", Map.of(), casePointer.getData());
-        assertEquals("Case pointer should be in empty state", "", casePointer.getState());
-        assertNotNull("Case pointer should have a reference", casePointer.getReference());
+        final var casePointer = casePointers.getFirst();
+        assertThat(casePointer.getCaseTypeId())
+            .as("Case pointer should have correct case type")
+            .isEqualTo(DECENTRALISED_CASE_TYPE_ID);
+        assertThat(casePointer.getData()).as("Case pointer should have empty data").isEmpty();
+        assertThat(casePointer.getState()).as("Case pointer should be in empty state").isEmpty();
+        assertThat(casePointer.getReference()).as("Case pointer should have a reference").isNotNull();
     }
 
     @Test
@@ -246,12 +245,12 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             .contentType(JSON_CONTENT_TYPE)
         ).andReturn();
 
-        Assertions.assertEquals(200, mvcResult.getResponse().getStatus(), mvcResult.getResponse().getContentAsString());
+        assertThat(mvcResult.getResponse().getStatus()).as(mvcResult.getResponse().getContentAsString()).isEqualTo(200);
         String content = mvcResult.getResponse().getContentAsString();
-        Assertions.assertNotNull(content, "Content Should not be null");
+        assertThat(content).as("Content Should not be null").isNotNull();
         Map<?, ?> responseBody = mapper.readValue(content, Map.class);
         Map<?, ?> responseData = (Map<?, ?>) responseBody.get("data");
-        assertEquals("Roof", responseData.get("PersonLastName"));
+        assertThat(responseData.get("PersonLastName")).isEqualTo("Roof");
 
     }
 
@@ -291,12 +290,13 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         ).andReturn();
 
         // THEN: The request should fail due to validation errors
-        assertEquals("Expected 422 Unprocessable Entity due to validation errors",
-            422, mvcResult.getResponse().getStatus());
+        assertThat(mvcResult.getResponse().getStatus())
+            .as("Expected 422 Unprocessable Entity due to validation errors")
+            .isEqualTo(422);
 
         // AND: No case pointer should remain in the local database (rolled back)
         final var casePointers = jdbcTemplate.query("SELECT * FROM case_data", this::mapCaseData);
-        assertEquals("Expected no case pointers in local database after rollback", 0, casePointers.size());
+        assertThat(casePointers).as("Expected no case pointers in local database after rollback").isEmpty();
     }
 
     @Test
@@ -326,7 +326,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         ).andReturn();
 
         // THEN: The request should return a 409 Conflict status
-        assertEquals("Expected 409 Conflict response", 409, mvcResult.getResponse().getStatus());
+        assertThat(mvcResult.getResponse().getStatus()).as("Expected 409 Conflict response").isEqualTo(409);
     }
 
     @Test
@@ -342,7 +342,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             Integer.class,
             caseReference
         );
-        assertNotNull("Case pointer should exist before submitting event", initialVersion);
+        assertThat(initialVersion).as("Case pointer should exist before submitting event").isNotNull();
 
         final JsonNode existingCaseData = buildLegacyPersonData();
 
@@ -380,7 +380,9 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         final var caseDetailsContent = buildEventContent(eventToken, updatedCaseData, "UPDATE-EVENT");
         final var mvcResult = submitEvent(url, caseDetailsContent);
 
-        assertEquals("Expected successful decentralised event submission", 201, mvcResult.getResponse().getStatus());
+        assertThat(mvcResult.getResponse().getStatus())
+            .as("Expected successful decentralised event submission")
+            .isEqualTo(201);
         final JsonNode responseJson = mapper.readTree(mvcResult.getResponse().getContentAsString());
         final JsonNode caseDataNode = responseJson.get(CASE_DATA_FIELD);
         assertThat(caseDataNode.get("PersonLastName")).isEqualTo(updatedCaseData.get("PersonLastName"));
@@ -406,7 +408,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             String.class,
             caseReference
         );
-        assertEquals("Decentralised pointer should not store mutable case data", "{}", storedData);
+        assertThat(storedData).as("Decentralised pointer should not store mutable case data").isEqualTo("{}");
 
     }
 
@@ -446,7 +448,9 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             .contentType(JSON_CONTENT_TYPE))
             .andReturn();
 
-        assertEquals("Expected decentralised events to be returned", 200, mvcResult.getResponse().getStatus());
+        assertThat(mvcResult.getResponse().getStatus())
+            .as("Expected decentralised events to be returned")
+            .isEqualTo(200);
 
         final AuditEvent[] events =
             mapper.readValue(mvcResult.getResponse().getContentAsString(), AuditEvent[].class);
@@ -505,7 +509,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             .andReturn();
 
         final int status = mvcResult.getResponse().getStatus();
-        assertEquals("Expected decentralised case history view to be returned", 200, status);
+        assertThat(status).as("Expected decentralised case history view to be returned").isEqualTo(200);
 
         final JsonNode response = mapper.readTree(mvcResult.getResponse().getContentAsString());
         assertThat(response.get("case_id").asText())
@@ -526,6 +530,51 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
 
     @Test
     @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_case_pointer.sql"})
+    public void shouldGetCaseViewWithSingleGetCasesCall() throws Exception {
+        final String caseReference = "1644062237356399";
+        final Long caseReferenceId = Long.valueOf(caseReference);
+
+        final ObjectNode definition =
+            (ObjectNode) mapper.readTree(getTestDefinition(wiremockPort, DECENTRALISED_CASE_TYPE_ID));
+        final ArrayNode definitionEvents = (ArrayNode) definition.get("events");
+        for (int i = definitionEvents.size() - 1; i >= 0; i--) {
+            if ("PRE-STATES-NULL".equals(definitionEvents.get(i).get("id").asText())) {
+                definitionEvents.remove(i);
+            }
+        }
+        stubFor(WireMock.get(urlMatching("/api/data/case-type/" + DECENTRALISED_CASE_TYPE_ID))
+            .willReturn(okJson(mapper.writeValueAsString(definition))));
+
+        stubRoleAssignments(caseReference);
+
+        wireMockServer.stubFor(WireMock.get(urlPathEqualTo(SERVICE_PERSISTENCE_API_PATH))
+            .withQueryParam("case-refs", equalTo(caseReference))
+            .willReturn(okJson(mapper.writeValueAsString(
+                List.of(remoteCaseDetails(caseReferenceId, buildLegacyPersonData(), 1, "CaseCreated"))))));
+
+        final ArrayNode history = mapper.createArrayNode();
+        history.add(decentralisedAuditEvent(caseReferenceId, 2L, "Non Blocking", "UPDATE-EVENT",
+            "summary", "description", "CaseCreated", "Case Created", "2024-06-16T10:15:30"));
+        history.add(decentralisedAuditEvent(caseReferenceId, 1L, "Create Case", "CREATE-CASE",
+            "summary", "description", "CaseCreated", "Case Created", "2024-06-15T10:15:30"));
+        wireMockServer.stubFor(WireMock.get(urlEqualTo(SERVICE_PERSISTENCE_API_PATH + "/" + caseReference + "/history"))
+            .willReturn(okJson(mapper.writeValueAsString(history))));
+
+        final MvcResult result = mockMvc.perform(get("/internal/cases/" + caseReference)
+                .header(EXPERIMENTAL_HEADER, "true")
+                .contentType(JSON_CONTENT_TYPE))
+            .andReturn();
+
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+        final JsonNode body = mapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("events").findValuesAsText("event_id")).containsExactly("CREATE-CASE");
+
+        verify(exactly(1), getRequestedFor(urlPathEqualTo(SERVICE_PERSISTENCE_API_PATH))
+            .withQueryParam("case-refs", equalTo(caseReference)));
+    }
+
+    @Test
+    @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD, scripts = {"classpath:sql/insert_case_pointer.sql"})
     public void shouldReturn422WhenDecentralisedServiceReturnsErrors() throws Exception {
         final String caseId = "1644062237356399";
         final Long caseReference = Long.valueOf(caseId);
@@ -537,7 +586,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             Integer.class,
             caseReference
         );
-        assertNotNull("Case pointer should exist before submitting event", initialVersion);
+        assertThat(initialVersion).as("Case pointer should exist before submitting event").isNotNull();
 
         final JsonNode existingCaseData = buildLegacyPersonData();
 
@@ -565,7 +614,9 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         final var caseDetailsContent = buildEventContent(eventToken, existingCaseData, "UPDATE-EVENT");
         final var mvcResult = submitEvent(url, caseDetailsContent);
 
-        assertEquals("Expected validation errors from decentralised service", 422, mvcResult.getResponse().getStatus());
+        assertThat(mvcResult.getResponse().getStatus())
+            .as("Expected validation errors from decentralised service")
+            .isEqualTo(422);
 
         verify(getRequestedFor(urlPathEqualTo("/ccd-persistence/cases"))
             .withQueryParam("case-refs", equalTo(caseId)));
@@ -586,7 +637,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             String.class,
             caseReference
         );
-        assertEquals("Pointer should remain as metadata-only shell after failure", "{}", storedData);
+        assertThat(storedData).as("Pointer should remain as metadata-only shell after failure").isEqualTo("{}");
 
     }
 
@@ -635,7 +686,7 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         final var caseDetailsContent = buildEventContent(eventToken, existingCaseData, "UPDATE-EVENT");
 
         final var firstResult = submitEvent(url, caseDetailsContent);
-        assertEquals("First submission should create the event", 201, firstResult.getResponse().getStatus());
+        assertThat(firstResult.getResponse().getStatus()).as("First submission should create the event").isEqualTo(201);
 
         final Integer versionAfterFirstSubmit = jdbcTemplate.queryForObject(
             "SELECT version FROM case_data WHERE reference = ?",
@@ -648,9 +699,9 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
         assertThat(secondResult.getResponse().getStatus())
             .as("Replay should not trigger a second create in the decentralised service")
             .isIn(200, 201);
-        assertEquals("Idempotent response body should match first submission",
-            firstResult.getResponse().getContentAsString(),
-            secondResult.getResponse().getContentAsString());
+        assertThat(secondResult.getResponse().getContentAsString())
+            .as("Idempotent response body should match first submission")
+            .isEqualTo(firstResult.getResponse().getContentAsString());
 
         final Integer versionAfterSecondSubmit = jdbcTemplate.queryForObject(
             "SELECT version FROM case_data WHERE reference = ?",
@@ -755,7 +806,9 @@ public class DecentralisedPersistenceIT extends WireMockBaseTest {
             .contentType(JSON_CONTENT_TYPE)
         ).andReturn();
 
-        assertEquals("Start event should provide a valid token", 200, startEventResult.getResponse().getStatus());
+        assertThat(startEventResult.getResponse().getStatus())
+            .as("Start event should provide a valid token")
+            .isEqualTo(200);
         final JsonNode startEventJson = mapper.readTree(startEventResult.getResponse().getContentAsString());
         return startEventJson.get("token").asText();
     }
