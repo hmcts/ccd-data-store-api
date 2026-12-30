@@ -9,11 +9,13 @@ import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import uk.gov.hmcts.ccd.ApplicationParams;
+import uk.gov.hmcts.ccd.config.TestCacheTicker;
 import uk.gov.hmcts.ccd.data.definition.CachedCaseDefinitionRepository;
 import uk.gov.hmcts.ccd.data.definition.CachedUIDefinitionGateway;
 import uk.gov.hmcts.ccd.data.definition.CaseTypeDefinitionVersion;
@@ -31,12 +33,12 @@ import uk.gov.hmcts.ccd.domain.model.definition.WizardPage;
 import uk.gov.hmcts.ccd.domain.model.definition.WizardPageField;
 import uk.gov.hmcts.ccd.domain.model.definition.WorkbasketInputFieldsDefinition;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,7 +53,11 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest
 @AutoConfigureWireMock(port = 0)
 @TestPropertySource(locations = "classpath:test.properties")
+@Import(TestCacheTicker.class)
 public class DefinitionsCachingIT {
+
+    @Autowired
+    private TestCacheTicker cacheTicker;
 
     private static final String ID_1 = "case1";
     private static final String ID_2 = "case11";
@@ -213,7 +219,7 @@ public class DefinitionsCachingIT {
     }
 
     @Test
-    void testTtlBasedEvictionOfJurisdictionLists() throws InterruptedException {
+    void testTtlBasedEvictionOfJurisdictionLists() {
         assertEquals(3, applicationParams.getJurisdictionTTLSecs());
 
         verify(caseDefinitionRepository, times(0)).retrieveJurisdictions(Optional.of(List.of(JURISDICTION_ID_2)));
@@ -225,13 +231,13 @@ public class DefinitionsCachingIT {
         caseDefinitionRepository.getJurisdiction(JURISDICTION_ID_2);
         verify(caseDefinitionRepository, times(1)).retrieveJurisdictions(Optional.of(List.of(JURISDICTION_ID_2)));
 
-        TimeUnit.SECONDS.sleep(1);
+        cacheTicker.advance(Duration.ofSeconds(1));
         caseDefinitionRepository.getJurisdiction(JURISDICTION_ID_2);
         caseDefinitionRepository.getJurisdiction(JURISDICTION_ID_2);
         caseDefinitionRepository.getJurisdiction(JURISDICTION_ID_2);
         verify(caseDefinitionRepository, times(1)).retrieveJurisdictions(Optional.of(List.of(JURISDICTION_ID_2)));
 
-        TimeUnit.SECONDS.sleep(2);
+        cacheTicker.advance(Duration.ofSeconds(2));
         verify(caseDefinitionRepository, times(1)).retrieveJurisdictions(Optional.of(List.of(JURISDICTION_ID_2)));
         caseDefinitionRepository.getJurisdiction(JURISDICTION_ID_2);
         verify(caseDefinitionRepository, times(2)).retrieveJurisdictions(Optional.of(List.of(JURISDICTION_ID_2)));
@@ -255,7 +261,7 @@ public class DefinitionsCachingIT {
     }
 
     @Test
-    void testTtlBasedEvictionOfCaseDefinitionLatestVersion() throws InterruptedException {
+    void testTtlBasedEvictionOfCaseDefinitionLatestVersion() {
         assertEquals(3, applicationParams.getDefaultCacheTtlSecs());
 
         verify(caseDefinitionRepository, times(0)).getLatestVersion(ID_3);
@@ -267,13 +273,13 @@ public class DefinitionsCachingIT {
         caseDefinitionRepository.getLatestVersion(ID_3);
         verify(caseDefinitionRepository, times(1)).getLatestVersion(ID_3);
 
-        TimeUnit.SECONDS.sleep(1);
+        cacheTicker.advance(Duration.ofSeconds(1));
         caseDefinitionRepository.getLatestVersion(ID_3);
         caseDefinitionRepository.getLatestVersion(ID_3);
         caseDefinitionRepository.getLatestVersion(ID_3);
         verify(caseDefinitionRepository, times(1)).getLatestVersion(ID_3);
 
-        TimeUnit.SECONDS.sleep(2);
+        cacheTicker.advance(Duration.ofSeconds(2));
         verify(caseDefinitionRepository, times(1)).getLatestVersion(ID_3);
         caseDefinitionRepository.getLatestVersion(ID_3);
         verify(caseDefinitionRepository, times(2)).getLatestVersion(ID_3);

@@ -1,20 +1,23 @@
 package uk.gov.hmcts.ccd.data;
 
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.http.ResponseDefinition;
 import com.github.tomakehurst.wiremock.matching.RequestPattern;
+import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import com.github.tomakehurst.wiremock.verification.VerificationResult;
 import org.awaitility.Durations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.TestPropertySource;
 import uk.gov.hmcts.ccd.domain.model.refdata.BuildingLocation;
 import uk.gov.hmcts.ccd.domain.model.refdata.ServiceReferenceData;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static uk.gov.hmcts.ccd.data.ReferenceDataRepository.BUILDING_LOCATIONS_PATH;
@@ -35,7 +38,6 @@ class ReferenceDataCacheRefreshIT extends AbstractReferenceDataIT {
 
         // WHEN/THEN
         await()
-            .pollDelay(1500, MILLISECONDS)
             .atMost(Durations.FIVE_SECONDS)
             .untilAsserted(() -> assertThat(underTest.getBuildingLocations())
                 .isNotEmpty()
@@ -52,7 +54,6 @@ class ReferenceDataCacheRefreshIT extends AbstractReferenceDataIT {
 
         // WHEN/THEN
         await()
-            .pollDelay(1500, MILLISECONDS)
             .atMost(Durations.FIVE_SECONDS)
             .untilAsserted(() -> assertThat(underTest.getServices())
                 .isNotEmpty()
@@ -69,11 +70,14 @@ class ReferenceDataCacheRefreshIT extends AbstractReferenceDataIT {
 
         // WHEN/THEN
         await()
-            .pollDelay(1500, MILLISECONDS)
             .atMost(Durations.FIVE_SECONDS)
-            .untilAsserted(() -> assertThat(underTest.getBuildingLocations())
-                .isNotEmpty()
-                .hasSameElementsAs(initialBuildingLocations));
+            .untilAsserted(() -> {
+                assertRefreshResponse(BUILDING_LOCATIONS_PATH,
+                    response -> response.getStatus() == HttpStatus.NOT_FOUND.value());
+                assertThat(underTest.getBuildingLocations())
+                    .isNotEmpty()
+                    .hasSameElementsAs(initialBuildingLocations);
+            });
     }
 
     @Test
@@ -84,23 +88,27 @@ class ReferenceDataCacheRefreshIT extends AbstractReferenceDataIT {
 
         // WHEN/THEN
         await()
-            .pollDelay(1500, MILLISECONDS)
             .atMost(Durations.FIVE_SECONDS)
-            .untilAsserted(() -> assertThat(underTest.getServices())
-                .isNotEmpty()
-                .hasSameElementsAs(initialServices));
+            .untilAsserted(() -> {
+                assertRefreshResponse(SERVICES_PATH,
+                    response -> response.getStatus() == HttpStatus.NOT_FOUND.value());
+                assertThat(underTest.getServices())
+                    .isNotEmpty()
+                    .hasSameElementsAs(initialServices);
+            });
     }
 
     @Test
     void testThatExceptionShouldNotDisableCacheRefreshScheduler() {
         // GIVEN/WHEN
+        await().atMost(Durations.TEN_SECONDS).untilAsserted(this::cacheContainsInitialReferenceData);
+        stubUpstreamFault(BUILDING_LOCATIONS_PATH, BUILDING_LOCATIONS_STUB_ID);
+
         await()
             .atMost(Durations.TEN_SECONDS)
             .untilAsserted(() -> {
-                cacheContainsInitialReferenceData();
-
-                stubUpstreamFault(BUILDING_LOCATIONS_PATH, BUILDING_LOCATIONS_STUB_ID);
-
+                assertRefreshResponse(BUILDING_LOCATIONS_PATH,
+                    response -> response.getFault() == Fault.MALFORMED_RESPONSE_CHUNK);
                 assertThat(underTest.getBuildingLocations())
                     .isNotEmpty()
                     .hasSameElementsAs(initialBuildingLocations);
@@ -110,7 +118,6 @@ class ReferenceDataCacheRefreshIT extends AbstractReferenceDataIT {
 
         // THEN
         await()
-            .pollDelay(2, SECONDS)
             .atMost(Durations.FIVE_SECONDS)
             .untilAsserted(() -> assertThat(underTest.getBuildingLocations())
                 .isNotEmpty()
@@ -129,6 +136,16 @@ class ReferenceDataCacheRefreshIT extends AbstractReferenceDataIT {
     private void referenceDataNotFoundUpstream() {
         stubNotFound(BUILDING_LOCATIONS_PATH, BUILDING_LOCATIONS_STUB_ID);
         stubNotFound(SERVICES_PATH, SERVICES_STUB_ID);
+    }
+
+    private void assertRefreshResponse(String path, Predicate<ResponseDefinition> expectedResponse) {
+        assertThat(wireMockServer.getAllServeEvents().stream()
+            .filter(ServeEvent::getWasMatched)
+            .filter(event -> event.getRequest().getUrl().equals(path))
+            .map(ServeEvent::getResponseDefinition)
+            .anyMatch(expectedResponse))
+            .as("Expected a scheduled refresh to receive the configured response from %s", path)
+            .isTrue();
     }
 
     private void verifyWiremockInvocation(final String path, final int count) {

@@ -479,9 +479,13 @@ class CachedUserAuthenticationTest {
             String endpoint = "http://127.0.0.1:" + server.getAddress().getPort();
             environment.when(() -> EnvironmentVariableUtils.getRequiredVariable("IDAM_API_URL_BASE"))
                 .thenReturn(endpoint);
-            CachedUserAuthentication realAuthentication = new CachedUserAuthentication();
+            CachedUserAuthentication realAuthentication = new CachedUserAuthentication(clock, millis -> {
+                delays.add(millis);
+                clock.advance(Duration.ofMillis(millis));
+            }, () -> 0);
             assertThrows(ExecutionException.class, () -> realAuthentication.authenticate(user(), CLIENT));
             assertEquals(4, calls.get());
+            assertEquals(List.of(2000L, 4000L, 8000L), delays);
         } finally {
             server.stop(0);
         }

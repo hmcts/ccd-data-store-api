@@ -1,7 +1,9 @@
 package uk.gov.hmcts.ccd.config;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurerSupport;
 import org.springframework.cache.annotation.EnableCaching;
@@ -27,12 +29,14 @@ public class CacheConfiguration extends CachingConfigurerSupport {
 
     private static final int TTL_ZERO = 0;
     private final ApplicationParams applicationParams;
+    private final Ticker ticker;
 
     // create a Caffeine Cache manager
     private final CaffeineCacheManager caffeineCacheManager = new CaffeineCacheManager();
 
-    public CacheConfiguration(ApplicationParams applicationParams) {
+    public CacheConfiguration(ApplicationParams applicationParams, ObjectProvider<Ticker> tickerProvider) {
         this.applicationParams = applicationParams;
+        this.ticker = tickerProvider.getIfAvailable(Ticker::systemTicker);
     }
 
     @Bean
@@ -96,7 +100,7 @@ public class CacheConfiguration extends CachingConfigurerSupport {
     }
 
     private CaffeineCache buildCache(String cacheName, int ttl, int maxIdle) {
-        Caffeine<Object, Object> cacheBuilder = Caffeine.newBuilder();
+        Caffeine<Object, Object> cacheBuilder = Caffeine.newBuilder().ticker(ticker);
         if (ttl > TTL_ZERO) {
             cacheBuilder.expireAfterWrite(Duration.ofSeconds(ttl));
         }

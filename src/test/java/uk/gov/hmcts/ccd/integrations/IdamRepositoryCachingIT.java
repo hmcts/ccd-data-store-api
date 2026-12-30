@@ -7,26 +7,31 @@ import org.mockito.MockitoAnnotations;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import uk.gov.hmcts.ccd.ApplicationParams;
 import uk.gov.hmcts.ccd.WireMockBaseTest;
+import uk.gov.hmcts.ccd.config.TestCacheTicker;
 import uk.gov.hmcts.ccd.security.idam.IdamRepository;
 import uk.gov.hmcts.reform.idam.client.IdamClient;
 
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DirtiesContext
+@Import(TestCacheTicker.class)
 public class IdamRepositoryCachingIT extends WireMockBaseTest {
+
+    @Autowired
+    private TestCacheTicker cacheTicker;
 
     private static final Logger LOG = LoggerFactory.getLogger(IdamRepositoryCachingIT.class);
 
@@ -90,12 +95,8 @@ public class IdamRepositoryCachingIT extends WireMockBaseTest {
         LOG.info("Test getDataStoreUserAccessToken - cached value");
         checkGetDataStoreUserAccessToken(1, TEST_SYS_ACCESS_TOKEN_ONE);
 
-        // Pause long enough so that cache time limit expires - see system.user.token.cache.ttl.secs in test.properties
-        try {
-            TimeUnit.SECONDS.sleep(5);
-        } catch (InterruptedException e) {
-            fail("Exception occurred whilst pausing to expire cache time limit: " + e.getMessage());
-        }
+        // Advance beyond the system-user token cache TTL in test.properties.
+        cacheTicker.advance(Duration.ofSeconds(5));
 
         // Call getDataStoreUserAccessToken method for the third time.  As cache time limit has now
         // expired the mocked methods should have been called again making two times in total.
