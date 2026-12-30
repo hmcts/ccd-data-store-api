@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -58,6 +60,9 @@ public class DefinitionsCachingIT {
 
     @Autowired
     private TestCacheTicker cacheTicker;
+
+    @Autowired
+    private CacheManager cacheManager;
 
     private static final String ID_1 = "case1";
     private static final String ID_2 = "case11";
@@ -115,6 +120,7 @@ public class DefinitionsCachingIT {
 
     @BeforeEach
     public void setup() {
+        Objects.requireNonNull(cacheManager.getCache("wizardPageCollectionCache")).clear();
         initiateWizardPageList(wizardPageList);
 
         doReturn(caseTypeDefinitionVersion(VERSION_1)).when(this.caseDefinitionRepository)
