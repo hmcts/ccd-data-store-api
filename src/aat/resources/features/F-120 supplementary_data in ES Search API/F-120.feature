@@ -5,7 +5,6 @@ Feature: F-120 Additional supplementary data property returned by ES Search APIs
     Given an appropriate test context as detailed in the test data source
     And a case that has just been created as in [Private_Case_Creation_Autotest1_Data]
     And a successful call [to add supplementary data for the case] as in [F-120_Add_Supplementary_Data]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created],
     And a user with [a valid profile]
 
   @S-120.1 @Smoke @Ignore
@@ -13,7 +12,7 @@ Feature: F-120 Additional supplementary data property returned by ES Search APIs
     Given the request [is configured to search for the previously created case],
     And the request [does not explicitly request supplementary_data]
     And a request is prepared with appropriate values,
-    When it is submitted to call the [External Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API],
+    When it polls the [External Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     Then the response [contains supplementary data],
     And the response has all other details as expected.
@@ -23,7 +22,7 @@ Feature: F-120 Additional supplementary data property returned by ES Search APIs
     Given the request [is configured to search for the previously created case],
     And the request [does not explicitly request supplementary_data]
     And a request is prepared with appropriate values,
-    When it is submitted to call the [Internal Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API],
+    When it polls the [Internal Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     Then the response [contains supplementary data],
     And the response has all other details as expected.
@@ -34,7 +33,7 @@ Feature: F-120 Additional supplementary data property returned by ES Search APIs
     And the request [does not explicitly request supplementary_data]
     And the request [is using the query parameter use_case=orgcases],
     And a request is prepared with appropriate values,
-    When it is submitted to call the [Internal Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API],
+    When it polls the [Internal Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     Then the response [contains supplementary data],
     And the response has all other details as expected.
@@ -45,7 +44,7 @@ Feature: F-120 Additional supplementary data property returned by ES Search APIs
     And the request [is configured to request supplementary_data]
     And the request [is using the query parameter use_case=orgcases],
     And a request is prepared with appropriate values,
-    When it is submitted to call the [Internal Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API],
+    When it polls the [Internal Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     Then the response [contains supplementary data],
     And the response has all other details as expected.
@@ -56,7 +55,7 @@ Feature: F-120 Additional supplementary data property returned by ES Search APIs
     When the request [is configured to search for the previously created case],
     And the request [requests a subsection of the supplementary data]
     And a request is prepared with appropriate values,
-    And it is submitted to call the [External Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API],
+    And it polls the [External Elastic Search Endpoint] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     Then the response [contains the specified sub section of supplementary data],
     And the response has all other details as expected.

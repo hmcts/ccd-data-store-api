@@ -7,7 +7,6 @@ Feature: F-1005: Global Search - Search cases
     And a successful call [to load all ref-data locations] as in [Get_RefData_BuildingLocations_Load_All]
     And a successful call [to load all ref-data services] as in [Get_RefData_OrgServices_Load_All]
     And a case that has just been created as in [F-1005_CreateCasePreRequisiteCaseworker]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
 
   @S-1005.1 #AC1
   Scenario: Successfully search for case with one of the new global search parameters
@@ -16,7 +15,7 @@ Feature: F-1005: Global Search - Search cases
     When a request is prepared with appropriate values
     And the request [contains at least one fields from new global search screen]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -29,7 +28,7 @@ Feature: F-1005: Global Search - Search cases
     When a request is prepared with appropriate values
     And the request [contains all of the fields from new global search screen]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -37,7 +36,8 @@ Feature: F-1005: Global Search - Search cases
 
   @S-1005.3  #AC3
   Scenario:  Unsuccessful search for case with none of the new global search parameters
-    Given a user with [an active profile in CCD]
+    Given a wait time of [5] seconds [to allow for Logstash to index the case just created]
+    And a user with [an active profile in CCD]
 
     When a request is prepared with appropriate values
     And the request [contains none of the fields from new global search screen]
@@ -51,7 +51,8 @@ Feature: F-1005: Global Search - Search cases
 
   @S-1005.4  #AC4
   Scenario:  Unsuccessful search for case with invalid schema
-    Given a user with [an active profile in CCD]
+    Given a wait time of [5] seconds [to allow for Logstash to index the case just created]
+    And a user with [an active profile in CCD]
 
     When a request is prepared with appropriate values
     And the request [contains at least one fields from new global search screen]
@@ -66,7 +67,8 @@ Feature: F-1005: Global Search - Search cases
 
   @S-1005.5  #AC5
   Scenario:  Unsuccessful search for case with invalid global search parameters with an invalid user
-    Given a user with [an active profile in CCD]
+    Given a wait time of [5] seconds [to allow for Logstash to index the case just created]
+    And a user with [an active profile in CCD]
 
     When a request is prepared with appropriate values
     And the request [contains at least one fields from new global search screen]
@@ -84,12 +86,11 @@ Feature: F-1005: Global Search - Search cases
     Given a user with [an active profile in CCD]
     And a successful call [to get a caseworker event token to update the case just created] as in [F-1005_GetCaseworkerUpdateToken]
     And a successful call [to update a case] as in [F-1005_UpdateCasePreRequisiteCaseworker]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
 
     When a request is prepared with appropriate values
     And the request [contains the field that has been updated]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash to index the case just updated]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -103,7 +104,7 @@ Feature: F-1005: Global Search - Search cases
     When a request is prepared with appropriate values
     And the request [contains one of the global search fields using a wildcard character]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -114,12 +115,11 @@ Feature: F-1005: Global Search - Search cases
   Scenario: Successfully verifies the pagination
     Given a user with [an active profile in CCD]
     And a successful call [to create a case] as in [F-1005_CreateSecondCasePreRequisiteCaseworker]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
 
     When a request is prepared with appropriate values
     And the request [contains the sortCriteria]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -130,12 +130,11 @@ Feature: F-1005: Global Search - Search cases
   Scenario: Successfully searches across different Case Types
     Given a user with [an active profile in CCD]
     And a successful call [to create a case] as in [F-1005_CreateCaseMasterCaseType]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
 
     When a request is prepared with appropriate values
     And the request [contains two different Case Types]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -146,12 +145,11 @@ Feature: F-1005: Global Search - Search cases
   Scenario: Successfully searches for a case that was modified by a callback
     Given a user with [an active profile in CCD]
     And a successful call [to create a case] as in [F-1005_CreateCaseWithCallback]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
 
     When a request is prepared with appropriate values
     And the request [contains the fields modified by the callback]
     And the request [contains all the mandatory parameters]
-    And it is submitted to call the [Global Search] operation of [CCD Data Store]
+    And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
     And the response [has 200 return code],
@@ -165,7 +163,8 @@ Feature: F-1005: Global Search - Search cases
 
   @S-1005.11  #CCD-3659
   Scenario: Unsuccessful search for case with neither CaseTypes or Jurisdictions in search criteria
-    Given a user with [an active profile in CCD]
+    Given a wait time of [5] seconds [to allow for Logstash to index the case just created]
+    And a user with [an active profile in CCD]
 
     When a request is prepared with appropriate values
      And the request [contains at least one fields from new global search screen]
@@ -185,7 +184,7 @@ Feature: F-1005: Global Search - Search cases
     When a request is prepared with appropriate values
      And the request [contains at least one fields from new global search screen]
      And the request [contains CaseTypes but not Jurisdictions in search criteria]
-     And it is submitted to call the [Global Search] operation of [CCD Data Store]
+     And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
      And the response [has 200 return code],
@@ -198,7 +197,7 @@ Feature: F-1005: Global Search - Search cases
     When a request is prepared with appropriate values
      And the request [contains at least one fields from new global search screen]
      And the request [contains Jurisdictions but not CaseTypes in search criteria]
-     And it is submitted to call the [Global Search] operation of [CCD Data Store]
+     And it polls the [Global Search] operation of [CCD Data Store] for up to [5] seconds [to allow for Logstash indexing]
 
     Then a positive response is received,
      And the response [has 200 return code],

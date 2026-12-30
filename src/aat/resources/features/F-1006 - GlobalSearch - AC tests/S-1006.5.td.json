@@ -34,7 +34,7 @@
         {
           "stateId": "CaseCreated",
           "processForAccess": "NONE",
-          "caseReference": "[[ANYTHING_PRESENT]]",
+          "caseReference": "${}${[scenarioContext][childContexts][F-1006_CreateRestrictedCase][testData][actualResponse][body][id]}",
           "otherReferences": [],
           "CCDJurisdictionId": "AUTOTEST1",
           "CCDJurisdictionName": "Auto Test 1",

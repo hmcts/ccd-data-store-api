@@ -24,8 +24,19 @@
     "body": {
       "native_es_query": {
         "query": {
-          "match": {
-            "reference": "${[scenarioContext][childContexts][F-143_CreateCasePreRequisiteCaseworker][testData][actualResponse][body][id]}"
+          "bool": {
+            "filter": [
+              {
+                "match": {
+                  "reference": "${[scenarioContext][childContexts][F-143_CreateCasePreRequisiteCaseworker][testData][actualResponse][body][id]}"
+                }
+              },
+              {
+                "term": {
+                  "supplementary_data.new_case.orgID1": true
+                }
+              }
+            ]
           }
         }
       }

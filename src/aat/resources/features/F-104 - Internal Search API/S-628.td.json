@@ -943,7 +943,7 @@
                 "value" : "collection text"
               } ]
             },
-            "case_id" : "[[ANYTHING_PRESENT]]",
+            "case_id" : "${[scenarioContext][customValues][caseIdAsStringFrom_Private_Case_Creation_Autotest1_Data]}",
             "fields_formatted" : {
               "MoneyGBPField" : "1000",
               "FixedListField" : "VALUE1",
@@ -970,7 +970,7 @@
               "DateTimeField" : "[[ANYTHING_PRESENT]]",
               "PhoneUKField" : "02033343555",
               "NumberField" : "1",
-              "[CASE_REFERENCE]" : "[[ANYTHING_PRESENT]]",
+              "[CASE_REFERENCE]" : "${[scenarioContext][customValues][caseIdAsStringFrom_Private_Case_Creation_Autotest1_Data]}",
               "MultiSelectListField" : [ "OPTION1" ],
               "YesOrNoField" : "Yes",
               "TextField" : "text",
