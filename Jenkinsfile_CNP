@@ -146,6 +146,7 @@ withPipeline(type, product, component) {
     onPR {
         // Give every benchmark run the full image build.
         env.NO_SKIP_IMG_BUILD = "true"
+        enableParallelTestTrack()
         enableSlackNotifications('#ccd-pr-builds')
         enablePactAs([
             AppPipelineDsl.PactRoles.PROVIDER
