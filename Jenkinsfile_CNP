@@ -144,6 +144,8 @@ withPipeline(type, product, component) {
         enableSlackNotifications('#ccd-demo-builds')
     }
     onPR {
+        // Give every benchmark run the full image build.
+        env.NO_SKIP_IMG_BUILD = "true"
         enableSlackNotifications('#ccd-pr-builds')
         enablePactAs([
             AppPipelineDsl.PactRoles.PROVIDER
