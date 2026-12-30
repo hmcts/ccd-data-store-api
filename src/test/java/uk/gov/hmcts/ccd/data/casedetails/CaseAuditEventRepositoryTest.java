@@ -3,10 +3,16 @@ package uk.gov.hmcts.ccd.data.casedetails;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
-import org.springframework.transaction.annotation.Transactional;
-import uk.gov.hmcts.ccd.WireMockBaseTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestPropertySource;
+import uk.gov.hmcts.ccd.data.SignificantItemEntity;
 import uk.gov.hmcts.ccd.domain.model.definition.CaseDetails;
 import uk.gov.hmcts.ccd.domain.model.std.AuditEvent;
 import uk.gov.hmcts.ccd.endpoint.exceptions.ResourceNotFoundException;
@@ -25,8 +31,13 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@Transactional
-public class CaseAuditEventRepositoryTest extends WireMockBaseTest {
+@DataJpaTest(properties = "spring.data.jpa.repositories.enabled=false")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ActiveProfiles("test")
+@TestPropertySource(locations = "classpath:test.properties")
+@ContextConfiguration(classes = {CaseAuditEventRepository.class, CaseAuditEventMapper.class,
+    CaseAuditEventRepositoryTest.PersistenceConfiguration.class})
+public class CaseAuditEventRepositoryTest {
 
     @Autowired
     CaseAuditEventRepository classUnderTest;
@@ -35,6 +46,11 @@ public class CaseAuditEventRepositoryTest extends WireMockBaseTest {
     protected DataSource db;
 
     private static final Long CASE_DATA_ID = 69L;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @EntityScan(basePackageClasses = SignificantItemEntity.class)
+    static class PersistenceConfiguration {
+    }
 
     @Test
     @DisplayName("should return the earliest event as the 'create event'")
