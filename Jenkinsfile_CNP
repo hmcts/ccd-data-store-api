@@ -144,6 +144,7 @@ withPipeline(type, product, component) {
         enableSlackNotifications('#ccd-demo-builds')
     }
     onPR {
+        env.NO_SKIP_IMG_BUILD = "true"
         enableParallelTestTrack()
         enableSlackNotifications('#ccd-pr-builds')
         enablePactAs([
