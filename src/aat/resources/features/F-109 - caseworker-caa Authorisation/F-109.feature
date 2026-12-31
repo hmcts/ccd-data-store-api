@@ -9,11 +9,10 @@ Feature: F-109: Role-Based Authorisation of Caseworker CAAs
     Given a user [with access to create cases for various jurisdictions Befta_Jurisdiction1 & Befta_Jurisdiction2]
     And a case that has just been created as in [F-109-Befta_Jurisdiction1_Case_Creation]
     And a case that has just been created as in [F-109-Befta_Jurisdiction2_Case_Type1_Creation]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
     And a user [with only the 'caseworker-caa' role which is configured with the required CRUD permissions for the case types of both previously created cases]
     When a request is prepared with appropriate values
     And the request [is made to query the previously created case from Jurisdiction Befta_Jurisdiction1]
-    And it is submitted to call the [/searchCases] operation of [CCD Data Store api]
+    And it polls the [/searchCases] operation of [CCD Data Store api] for up to [5] seconds [to allow for Logstash indexing]
     Then a positive response is received
     And the request [contains the case type of Jurisdiction Befta_Jurisdiction1]
     And the response has all the details as expected
@@ -23,11 +22,10 @@ Feature: F-109: Role-Based Authorisation of Caseworker CAAs
     Given a user [with access to create cases for various jurisdictions Befta_Jurisdiction1 & Befta_Jurisdiction2]
     And a case that has just been created as in [F-109-Befta_Jurisdiction1_Case_Creation]
     And a case that has just been created as in [F-109-Befta_Jurisdiction2_Case_Type1_Creation]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
     And a user [with only the 'caseworker-caa' role which is configured with the required CRUD permissions for the case types of both previously created cases]
     When a request is prepared with appropriate values
     And the request [is made to query the previously created case from Jurisdiction Befta_Jurisdiction2]
-    And it is submitted to call the [/searchCases] operation of [CCD Data Store api]
+    And it polls the [/searchCases] operation of [CCD Data Store api] for up to [5] seconds [to allow for Logstash indexing]
     Then a positive response is received
     And the request [contains the case type of Jurisdiction Befta_Jurisdiction2]
     And the response has all the details as expected
@@ -50,11 +48,10 @@ Feature: F-109: Role-Based Authorisation of Caseworker CAAs
     Given a user [with access to create cases for various jurisdictions Befta_Jurisdiction1 & Befta_Jurisdiction2]
     And a case that has just been created as in [F-109-Befta_Jurisdiction1_Case_Creation]
     And a case that has just been created as in [F-109-Befta_Jurisdiction2_Case_Type1_Creation]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
     And a user [with only the 'caseworker-caa' role which is configured with the required CRUD permissions for the case types of both previously created cases]
     When a request is prepared with appropriate values
     And the request [is made to query the previously created case from Jurisdiction Befta_Jurisdiction1]
-    And it is submitted to call the [internal/searchCases] operation of [CCD Data Store api]
+    And it polls the [internal/searchCases] operation of [CCD Data Store api] for up to [5] seconds [to allow for Logstash indexing]
     Then a positive response is received
     And the request [contains the case type of Jurisdiction Befta_Jurisdiction1]
     And the response has all the details as expected
@@ -64,11 +61,10 @@ Feature: F-109: Role-Based Authorisation of Caseworker CAAs
     Given a user [with access to create cases for various jurisdictions Befta_Jurisdiction1 & Befta_Jurisdiction2]
     And a case that has just been created as in [F-109-Befta_Jurisdiction1_Case_Creation]
     And a case that has just been created as in [F-109-Befta_Jurisdiction2_Case_Type1_Creation]
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created]
     And a user [with only the 'caseworker-caa' role which is configured with the required CRUD permissions for the case types of both previously created cases]
     When a request is prepared with appropriate values
     And the request [is made to query the previously created case from Jurisdiction Befta_Jurisdiction2]
-    And it is submitted to call the [internal/searchCases] operation of [CCD Data Store api]
+    And it polls the [internal/searchCases] operation of [CCD Data Store api] for up to [5] seconds [to allow for Logstash indexing]
     Then a positive response is received
     And the request [contains the case type of Jurisdiction Befta_Jurisdiction2]
     And the response has all the details as expected

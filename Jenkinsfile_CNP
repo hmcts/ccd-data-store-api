@@ -144,6 +144,7 @@ withPipeline(type, product, component) {
         enableSlackNotifications('#ccd-demo-builds')
     }
     onPR {
+        enableParallelTestTrack()
         enableSlackNotifications('#ccd-pr-builds')
         enablePactAs([
             AppPipelineDsl.PactRoles.PROVIDER
@@ -173,14 +174,8 @@ withPipeline(type, product, component) {
 
     afterAlways('test') {
       // hmcts/cnp-jenkins-library may fail to copy artifacts after checkstyle error so repeat command (see /src/uk/gov/hmcts/contino/GradleBuilder.groovy)
-
-    builder.gradle('integration')
-
       steps.archiveArtifacts allowEmptyArchive: true, artifacts: '**/reports/checkstyle/*.html'
       steps.archiveArtifacts allowEmptyArchive: true, artifacts: '**/reports/pmd/*.html'
-
-      copyIgnore('./build/reports/tests/integration', './Integration Tests/')
-      steps.archiveArtifacts allowEmptyArchive: true, artifacts: '**/Integration Tests/**/*'
 
       copyIgnore('./build/reports/tests/test', './Unit Tests/')
       steps.archiveArtifacts allowEmptyArchive: true, artifacts: '**/Unit Tests/**/*'
@@ -192,15 +187,6 @@ withPipeline(type, product, component) {
           reportDir            : "Unit Tests",
           reportFiles          : "index.html",
           reportName           : "Unit Test Report"
-        ]
-
-      publishHTML target: [
-          allowMissing         : true,
-          alwaysLinkToLastBuild: true,
-          keepAll              : true,
-          reportDir            : "Integration Tests",
-          reportFiles          : "index.html",
-          reportName           : "Integration Test Report"
         ]
     }
 

@@ -1,11 +1,16 @@
 package uk.gov.hmcts.ccd;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
@@ -25,6 +30,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.apache.http.HttpStatus.SC_OK;
 import static org.apache.http.protocol.HTTP.CONTENT_TYPE;
 import static org.hamcrest.Matchers.contains;
@@ -41,20 +47,41 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-@TestPropertySource(properties = {"http.client.connection.timeout=1500",
-    "http.client.max.total=1",
-    "http.client.read.timeout=1500",
-    "http.client.seconds.idle.connection=1",
-    "http.client.max.client_per_route=2",
-    "http.client.validate.after.inactivity=1"})
-public class RestTemplateConfigurationTest extends WireMockBaseTest {
+@SpringJUnitConfig(RestTemplateConfiguration.class)
+@TestPropertySource(
+    locations = {"classpath:application.properties", "classpath:test.properties"},
+    properties = {
+        "http.client.connection.timeout=1500",
+        "http.client.max.total=1",
+        "http.client.read.timeout=1500",
+        "http.client.seconds.idle.connection=1",
+        "http.client.max.client_per_route=2",
+        "http.client.validate.after.inactivity=1"
+    }
+)
+public class RestTemplateConfigurationTest {
 
     @Autowired
+    @Qualifier("restTemplate")
     private RestTemplate restTemplate;
 
     private static final String RESPONSE_BODY = "{ \"test\": \"name\"}";
     private static final String URL = "/ng/itb";
     private static final String MIME_TYPE = APPLICATION_JSON.getMimeType();
+
+    private final WireMockServer wireMock = new WireMockServer(options().dynamicPort());
+    private String hostUrl;
+
+    @BeforeEach
+    void startWireMock() {
+        wireMock.start();
+        hostUrl = wireMock.baseUrl();
+    }
+
+    @AfterEach
+    void stopWireMock() {
+        wireMock.stop();
+    }
 
     @Test
     public void restTemplateShouldBeUsable() throws Exception {
@@ -73,7 +100,7 @@ public class RestTemplateConfigurationTest extends WireMockBaseTest {
     @Test
     public void shouldTimeOut() {
         assertNotNull(restTemplate);
-        stubFor(get(urlEqualTo(URL)).willReturn(aResponse().withStatus(SC_OK).withFixedDelay(2000)));
+        wireMock.stubFor(get(urlEqualTo(URL)).willReturn(aResponse().withStatus(SC_OK).withFixedDelay(2000)));
 
         final RequestEntity<String>
             request =
@@ -157,7 +184,7 @@ public class RestTemplateConfigurationTest extends WireMockBaseTest {
     }
 
     private void stubResponse() {
-        stubFor(put(urlEqualTo(URL)).willReturn(aResponse().withStatus(SC_OK)
+        wireMock.stubFor(put(urlEqualTo(URL)).willReturn(aResponse().withStatus(SC_OK)
             .withHeader(CONTENT_TYPE, MIME_TYPE)
             .withBody(RESPONSE_BODY)));
     }

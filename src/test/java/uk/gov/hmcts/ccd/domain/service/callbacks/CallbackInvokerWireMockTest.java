@@ -8,7 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.FixMethodOrder;
 import org.junit.jupiter.api.Test;
 import org.junit.runners.MethodSorters;
+import org.springframework.retry.backoff.Sleeper;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import uk.gov.hmcts.ccd.WireMockBaseTest;
 import uk.gov.hmcts.ccd.config.JacksonUtils;
 import uk.gov.hmcts.ccd.domain.model.callbacks.CallbackResponse;
@@ -40,6 +42,9 @@ import static uk.gov.hmcts.ccd.domain.service.common.TestBuildersUtil.CaseDetail
     "http.client.connection.timeout=200"
     })
 public class CallbackInvokerWireMockTest extends WireMockBaseTest {
+
+    @MockitoBean
+    private Sleeper retrySleeper;
 
     private static final ObjectMapper mapper = JacksonUtils.MAPPER;
 

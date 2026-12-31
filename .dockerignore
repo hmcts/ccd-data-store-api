@@ -1,0 +1,7 @@
+# Keep the runtime image inputs and the ACR task rendered by Jenkins.
+**
+!Dockerfile
+!acb.tpl.yaml
+!acb.yaml
+!build/libs/core-case-data.jar
+!lib/applicationinsights.json

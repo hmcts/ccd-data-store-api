@@ -42,11 +42,10 @@ Feature: F-106: Update Supplementary Data
   Scenario: Must return the updated supplementary data values from Data store and search through elastic search
     Given a case [C1, which has just been] created as in [F106_Case_Data_Create_C1],
     And a successful call [by Dil to update supplementary_data] as in [F-106_Set_Supplementary_Data_C1],
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created],
     And a user with [a valid profile],
     And the request [is configured to search for the previously created case by the updated supplementary data value],
     And a request is prepared with appropriate values,
-    When it is submitted to call the [external search query] operation of [CCD Data Store Elastic Search API],
+    When it polls the [external search query] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     And the response has all other details as expected.
 
@@ -55,10 +54,9 @@ Feature: F-106: Update Supplementary Data
     Given a case [C1, which has just been] created as in [F106_Case_Data_Create_C1],
     And a successful call [by Dil to update supplementary_data] as in [F-106_Set_Supplementary_Data_C1],
     And a successful call [by Dil to decrement supplementary_data] as in [F-106_Decrement_Supplementary_Data_C1],
-    And a wait time of [5] seconds [to allow for Logstash to index the case just created],
     And a user with [a valid profile],
     And the request [is configured to search for the previously created case by the updated supplementary data value],
     And a request is prepared with appropriate values,
-    When it is submitted to call the [external search query] operation of [CCD Data Store Elastic Search API],
+    When it polls the [external search query] operation of [CCD Data Store Elastic Search API] for up to [5] seconds [to allow for Logstash to index the supplementary data]
     Then the response [contains the previously created case],
     And the response has all other details as expected.

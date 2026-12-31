@@ -24,8 +24,24 @@
     "body": {
       "native_es_query": {
         "query": {
-          "match": {
-            "reference": "${[scenarioContext][childContexts][Private_Case_Creation_Autotest1_Data][testData][actualResponse][body][id]}"
+          "bool": {
+            "filter": [
+              {
+                "match": {
+                  "reference": "${[scenarioContext][childContexts][Private_Case_Creation_Autotest1_Data][testData][actualResponse][body][id]}"
+                }
+              },
+              {
+                "term": {
+                  "supplementary_data.orgs_assigned_users.OrgA": 22
+                }
+              },
+              {
+                "term": {
+                  "supplementary_data.orgs_assigned_users.OrgB": 1
+                }
+              }
+            ]
           }
         }
       }

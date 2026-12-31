@@ -6,11 +6,13 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.retry.backoff.Sleeper;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import uk.gov.hmcts.ccd.MockUtils;
 import uk.gov.hmcts.ccd.TestFixtures;
 import uk.gov.hmcts.ccd.WireMockBaseTest;
@@ -37,6 +39,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // https://tools.hmcts.net/jira/browse/RDM-12853
 public class UICaseControllerGetCaseCallbackIT extends WireMockBaseTest {
+
+    @MockitoBean
+    private Sleeper retrySleeper;
     private static final String GET_CASE = "/internal/cases/1504259907353529";
     private static final String GET_CASE_CALLBACK = "/callback/getcase";
     private static final String UID_WITH_EVENT_ACCESS = "123";

@@ -28,7 +28,7 @@
       "total": 1,
       "cases": [
         {
-          "id": "[[ANYTHING_PRESENT]]",
+          "id": "${[scenarioContext][customValues][caseIdAsIntegerFrom_F-112.5-Befta_Master_ComplexCollectionComplex_Case_Creation]}",
           "jurisdiction": "BEFTA_MASTER",
           "state": "CaseCreated",
           "version": null,

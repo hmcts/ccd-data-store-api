@@ -11,8 +11,6 @@ import uk.gov.hmcts.ccd.endpoint.exceptions.ApiException;
 import uk.gov.hmcts.ccd.endpoint.exceptions.CallbackException;
 import uk.gov.hmcts.ccd.util.ClientContextUtil;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,7 +31,9 @@ import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.retry.backoff.Sleeper;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -47,7 +47,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -64,6 +63,10 @@ import static uk.gov.hmcts.ccd.domain.service.callbacks.CallbackService.CLIENT_C
     "ccd.callback.timeouts=1,2,3"
     })
 public class CallbackServiceWireMockTest extends WireMockBaseTest {
+
+    @MockitoBean
+    private Sleeper retrySleeper;
+
     private MockHttpServletRequest request;
     private static final ObjectMapper mapper = new ObjectMapper();
     public static final CallbackType TEST_CALLBACK_ABOUT_TO_START = CallbackType.ABOUT_TO_START;
@@ -349,15 +352,10 @@ public class CallbackServiceWireMockTest extends WireMockBaseTest {
         stubFor(post(urlMatching("/test-callbackGrrrr.*"))
             .willReturn(okJson(mapper.writeValueAsString(callbackResponse)).withStatus(500)));
 
-        Instant start = Instant.now();
-        try {
+        assertThrows(CallbackException.class, () ->
             callbackService.send(testUrl, TEST_CALLBACK_ABOUT_TO_START, caseEventDefinition, null,
-                caseDetails, false);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        final Duration between = Duration.between(start, Instant.now());
-        assertThat((int) between.toMillis(), greaterThan(4000));
+                caseDetails, false));
+        assertRetryBackoff();
         verify(exactly(3), postRequestedFor(urlMatching("/test-callbackGrrrr.*")));
     }
 
@@ -456,16 +454,18 @@ public class CallbackServiceWireMockTest extends WireMockBaseTest {
         stubFor(post(urlMatching("/test-callback-invaliddd.*")).willReturn(
             okJson(mapper.writeValueAsString(callbackResponse)).withStatus(500)));
 
-        Instant start = Instant.now();
-        try {
+        assertThrows(CallbackException.class, () ->
             callbackService.send(testUrl, TEST_CALLBACK_ABOUT_TO_START, caseEventDefinition, null,
-                caseDetails, String.class);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        final Duration between = Duration.between(start, Instant.now());
-        assertThat((int) between.toMillis(), greaterThan(4000));
+                caseDetails, String.class));
+        assertRetryBackoff();
         verify(exactly(3), postRequestedFor(urlMatching("/test-callback-invaliddd.*")));
+    }
+
+    private void assertRetryBackoff() throws InterruptedException {
+        var backoff = Mockito.inOrder(retrySleeper);
+        backoff.verify(retrySleeper).sleep(1000L);
+        backoff.verify(retrySleeper).sleep(3000L);
+        Mockito.verifyNoMoreInteractions(retrySleeper);
     }
 
     @Test

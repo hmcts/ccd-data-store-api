@@ -53,10 +53,14 @@ final class CachedUserAuthentication {
     private final Map<Key, Session> sessions = new ConcurrentHashMap<>();
 
     CachedUserAuthentication() {
+        this(Clock.systemUTC(), Thread::sleep, () -> ThreadLocalRandom.current().nextLong(251));
+    }
+
+    CachedUserAuthentication(Clock clock, Sleeper sleeper, LongSupplier jitterMillis) {
         this(Feign.builder().encoder(new JacksonEncoder()).decoder(new JacksonDecoder())
             .retryer(Retryer.NEVER_RETRY).target(AuthApi.class,
                 EnvironmentVariableUtils.getRequiredVariable("IDAM_API_URL_BASE")),
-            Clock.systemUTC(), Thread::sleep, () -> ThreadLocalRandom.current().nextLong(251));
+            clock, sleeper, jitterMillis);
     }
 
     CachedUserAuthentication(AuthApi api, Clock clock, Sleeper sleeper, LongSupplier jitterMillis) {

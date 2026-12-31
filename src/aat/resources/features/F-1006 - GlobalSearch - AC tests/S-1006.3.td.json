@@ -33,17 +33,22 @@
       "results": [
         {
           "__ordering__": "UNORDERED",
-          "__elementId__": "value"
+          "__elementId__": "caseReference"
         },{
-          "_extends_": "S-1006.3_ExpectedCaseSearchResult"
+          "_extends_": "S-1006.3_ExpectedCaseSearchResult",
+          "caseReference": "${[scenarioContext][customValues][caseIdAsStringFrom_F-1006_CreateCasePreRequisiteCaseworker]}"
         }, {
-          "_extends_": "S-1006.3_ExpectedCaseSearchResult"
+          "_extends_": "S-1006.3_ExpectedCaseSearchResult",
+          "caseReference": "${[scenarioContext][childContexts][F-1006_CreateCases][customValues][caseIdAsStringFrom_Case_2]}"
         },{
-          "_extends_": "S-1006.3_ExpectedCaseSearchResult"
+          "_extends_": "S-1006.3_ExpectedCaseSearchResult",
+          "caseReference": "${[scenarioContext][childContexts][F-1006_CreateCases][customValues][caseIdAsStringFrom_Case_3]}"
         },{
-          "_extends_": "S-1006.3_ExpectedCaseSearchResult"
+          "_extends_": "S-1006.3_ExpectedCaseSearchResult",
+          "caseReference": "${[scenarioContext][childContexts][F-1006_CreateCases][customValues][caseIdAsStringFrom_Case_4]}"
         }, {
-          "_extends_": "S-1006.3_ExpectedCaseSearchResult"
+          "_extends_": "S-1006.3_ExpectedCaseSearchResult",
+          "caseReference": "${[scenarioContext][customValues][caseIdAsStringFrom_F-1006_CreateCases]}"
         }
       ]
     }
